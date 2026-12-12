@@ -1,25 +1,100 @@
-import { Plane, CheckCircle2, FileWarning, Users } from 'lucide-react'
-import { Head, Stats, Table, Badge, fr } from '../components/ui'
+import { useState } from 'react'
+import { Plane, Plus, SearchX } from 'lucide-react'
+import { Avatar, Badge, PageHeader } from '../components/ui'
+import ExportButton from '../components/ExportButton'
+import OmraModal from '../components/OmraModal'
 import { entName } from '../data'
-
-const PLACES = 20
-export default function Omra({ rows, q }) {
+import { fr } from '../lib/utils'
+export default function Omra({ rows, q, onCreate, onExport }) {
+  const [sel, setSel] = useState(null)
   const list = rows.filter((r) => `${r.name} ${r.mat} ${entName(r.entity)}`.toLowerCase().includes(q.toLowerCase()))
-  const n = (...s) => rows.filter((r) => s.includes(r.status)).length
-  const cols = [
-    { h: 'Candidat', r: (r) => <><b>{r.name}</b><span className="block text-xs text-white/40">Mat. {r.mat}</span></> },
-    { h: 'Quota', r: (r) => <span className="text-white/70">{entName(r.entity)}</span> },
-    { h: 'Départ', r: (r) => <span className="whitespace-nowrap">{fr(r.depart)}</span> },
-    { h: 'Durée', r: (r) => r.duree },
-    { h: 'Statut', r: (r) => <Badge s={r.status} /> },
-  ]
+
   return (
-    <div className="p-6 space-y-6">
-      <Head title="Omra" sub="Dossiers des candidats et départs programmés" />
-      <Stats items={[
-        { l: 'Dossiers', v: rows.length, i: Users }, { l: 'Visas obtenus', v: n('Visa obtenu', 'Départ confirmé'), i: CheckCircle2 },
-        { l: 'Dossiers incomplets', v: n('Dossier incomplet'), i: FileWarning }, { l: 'Places restantes', v: PLACES - rows.length, i: Plane }]} />
-      <Table cols={cols} rows={list} foot={`Total : ${list.length} dossier${list.length > 1 ? 's' : ''}`} />
+    <div className="page">
+      <PageHeader
+        title="Omra"
+        icon={Plane}
+        actions={(
+          <>
+            <ExportButton
+              filename="omra"
+              sheetName="Omra"
+              module="Omra"
+              columns={[
+                { label: 'Candidat', width: 28 },
+                { label: 'Matricule', width: 14 },
+                { label: 'Structure', width: 24 },
+                { label: 'Départ', width: 13, align: 'center' },
+                { label: 'Durée', width: 12 },
+                { label: 'Statut', width: 18 },
+              ]}
+              rows={list.map((r) => [r.name, r.mat || '', entName(r.entity), fr(r.depart), r.duree, r.status])}
+              onExported={onExport}
+            />
+            {onCreate && <button onClick={onCreate} className="btn-primary"><Plus size={16} />Nouveau</button>}
+          </>
+        )}
+      />
+
+      <div className="card overflow-hidden">
+        <table className="w-full table-fixed text-sm">
+          <thead className="border-b border-line bg-surface2/60">
+            <tr>
+              <th className="w-[62%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-4 sm:px-4 sm:first:pl-5 sm:w-[36%] lg:w-[32%]">Candidat</th>
+              <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell sm:w-[20%] lg:w-[18%]">Structure</th>
+              <th className="w-[38%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:px-4 sm:w-[22%] lg:w-[18%]">Départ</th>
+              <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted lg:table-cell lg:w-[12%]">Durée</th>
+              <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell sm:w-[22%] lg:w-[20%]">Statut</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((r) => (
+              <tr
+                key={r.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setSel(r)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setSel(r)
+                  }
+                }}
+                className="cursor-pointer border-t border-line align-middle transition-colors first:border-t-0 hover:bg-surface2/70 focus-visible:bg-surface2/70 focus-visible:outline-none"
+              >
+                <td className="px-3 py-3.5 first:pl-4 sm:px-4 sm:first:pl-5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar name={r.name} size={32} />
+                    <div className="min-w-0">
+                      <p className="truncate text-[13.5px] font-semibold">{r.name}</p>
+                      <p className="truncate text-[11px] text-muted">Mat. {r.mat}</p>
+                      <div className="mt-1.5 sm:hidden"><Badge s={r.status} /></div>
+                    </div>
+                  </div>
+                </td>
+                <td className="hidden truncate px-4 py-3.5 text-[13px] text-muted sm:table-cell">{entName(r.entity)}</td>
+                <td className="px-3 py-3.5 text-[13px] sm:px-4">
+                  <span className="block whitespace-nowrap">{fr(r.depart)}</span>
+                  <span className="mt-0.5 block text-[11px] text-muted lg:hidden">{r.duree}</span>
+                </td>
+                <td className="hidden whitespace-nowrap px-4 py-3.5 text-[13px] lg:table-cell">{r.duree}</td>
+                <td className="hidden px-4 py-3.5 sm:table-cell"><Badge s={r.status} /></td>
+              </tr>
+            ))}
+            {!list.length && (
+              <tr>
+                <td colSpan="5" className="px-5 py-14 text-center">
+                  <SearchX size={24} className="mx-auto mb-2 text-muted/60" />
+                  <p className="text-sm font-semibold">Aucun dossier</p>
+                  <p className="mt-1 text-xs text-muted">Aucun dossier ne correspond à la recherche.</p>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <OmraModal r={sel} onClose={() => setSel(null)} />
     </div>
   )
 }

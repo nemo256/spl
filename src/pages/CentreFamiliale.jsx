@@ -1,103 +1,307 @@
 import { useState } from 'react'
-import { Eye, Printer, X, Users, Home, Gauge, Clock, SlidersHorizontal, RotateCcw } from 'lucide-react'
-import { ENTITIES, CENTRES, centre, entName } from '../data'
-import { printPEC } from '../pec'
-import { Badge, fr } from '../components/ui'
+import {
+  Ban, CheckCircle2, FolderOpen, Gauge, Plus, RotateCcw, SearchX,
+  SlidersHorizontal, Tent, X,
+} from 'lucide-react'
+import { CENTRES, ENTITIES, SEASON, centre, entName } from '../data'
+import { seasonsOf, seasonOf } from '../lib/quota'
+import { Badge, ConfirmDialog, PageHeader, Select } from '../components/ui'
+import ExportButton from '../components/ExportButton'
+import BenefModal from '../components/BenefModal'
 import Quotas from './Quotas'
+import { cn, fr } from '../lib/utils'
 
-const STATUS = ['Confirmé', 'En attente', 'Terminé']
-const EMPTY = { entity: '', centre: '', status: '', size: '', from: '', to: '' }
-const field = 'h-10 rounded-lg bg-ink border border-edge px-3 text-sm outline-none focus:border-sona transition'
+const STATUS = ['Confirmé', 'En attente', 'Terminé', 'Désisté']
+const EMPTY = { entity: '', centre: '', status: '', size: '', season: '', from: '', to: '' }
 
-export default function CentreFamiliale({ benef, quotas, setQuotas, log, setLog, q, isAdmin }) {
-  const [view, setView] = useState('list')
-  const [sel, setSel] = useState(null)
+export default function CentreFamiliale({
+  benef, quotas, activity = [], q, canCreate, canManage, canPrint, canQuota,
+  view = 'dossiers', onViewChange,
+  onCreate, onConfirm, onDesist, onPrint, onTransfer, onExport,
+}) {
   const [f, setF] = useState(EMPTY)
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  if (view !== 'list') return <Quotas quotas={quotas} setQuotas={setQuotas} benef={benef} log={log} setLog={setLog} onBack={() => setView('list')} startFree={view === 'free'} />
+  const [showF, setShowF] = useState(false)
+  const [sel, setSel] = useState(null)
+  const [confirm, setConfirm] = useState(null)
 
-  const size = (b) => b.members.length + 1
+  const size = (b) => (b.members?.length || 0) + 1
+  const activeView = canQuota && view === 'quotas' ? 'quotas' : 'dossiers'
   const sizes = [...new Set(benef.map(size))].sort((a, b) => a - b)
-  const rows = benef.filter((b) =>
-    `${b.name} ${b.mat} ${b.unite} ${centre(b.centre)?.name} ${entName(b.entity)}`.toLowerCase().includes(q.toLowerCase()) &&
-    (!f.entity || b.entity === f.entity) && (!f.centre || b.centre === f.centre) && (!f.status || b.status === f.status) &&
-    (!f.size || size(b) === +f.size) && (!f.from || b.to >= f.from) && (!f.to || b.from <= f.to))
-  const persons = rows.reduce((a, b) => a + size(b), 0)
-  const total = Object.values(quotas).reduce((a, b) => a + b, 0)
-  const pending = f.status === 'En attente'
-  const open = (v) => (isAdmin ? () => setView(v) : undefined)
-  const stats = [
-    { l: 'Quota total', v: total, i: Gauge, go: open('quotas') },
-    { l: 'Attribués', v: benef.length, i: Home, go: () => setF(EMPTY) },
-    { l: 'Disponibles', v: total - benef.length, i: Users, go: open('free') },
-    { l: 'En attente', v: benef.filter((b) => b.status === 'En attente').length, i: Clock, on: pending, go: () => setF({ ...EMPTY, status: pending ? '' : 'En attente' }) },
-  ]
+  const seasons = [...new Set([SEASON, ...seasonsOf(benef)])].sort((a, b) => b - a)
+
+  const source = f.status === 'Désisté' ? benef : benef.filter((b) => b.status !== 'Désisté')
+  const rows = source.filter((b) => {
+    const hay = `${b.name} ${b.mat} ${b.unite} ${centre(b.centre)?.name} ${entName(b.entity)}`.toLowerCase()
+    return (
+      hay.includes(q.toLowerCase()) &&
+      (!f.entity || b.entity === f.entity) &&
+      (!f.centre || b.centre === f.centre) &&
+      (!f.status || b.status === f.status) &&
+      (!f.size || size(b) === +f.size) &&
+      (!f.season || seasonOf(b) === +f.season) &&
+      (!f.from || b.to >= f.from) &&
+      (!f.to || b.from <= f.to)
+    )
+  })
+
+  const activeFilters = Object.values(f).filter(Boolean).length
+  const ask = (type, b) => {
+    if (!canManage) return
+    setSel(null)
+    setConfirm({ type, b })
+  }
+  const reset = () => setF(EMPTY)
+  const openRow = (b) => setSel(b)
+
+  const exportRows = rows.map((b) => [
+    b.name,
+    b.mat || '',
+    b.unite || '',
+    entName(b.entity),
+    centre(b.centre)?.name || '',
+    seasonOf(b) || '',
+    fr(b.from),
+    fr(b.to),
+    size(b),
+    (b.members || []).join(', '),
+    b.status,
+  ])
+
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-end justify-between gap-4">
-        <div><h1 className="text-2xl font-extrabold">Centre familial</h1><p className="text-white/50 text-sm">Bénéficiaires et attributions de séjours</p></div>
-        {isAdmin && <button onClick={() => setView('quotas')} className="h-10 px-4 flex items-center gap-2 rounded-xl border border-edge text-sm font-semibold text-white/80 hover:border-sona hover:text-sona transition-colors"><SlidersHorizontal size={17} />Quotas</button>}
-      </div>
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {stats.map(({ l, v, i: I, go, on }) => (
-          <button key={l} onClick={go} disabled={!go} className={`text-left rounded-2xl bg-panel border p-5 flex items-center justify-between transition-colors enabled:hover:border-sona/60 disabled:cursor-default ${on ? 'border-sona ring-1 ring-sona/40' : 'border-edge'}`}>
-            <div><p className="text-sm text-white/50">{l}</p><p className="text-3xl font-extrabold mt-1">{v}</p></div>
-            <div className="size-12 rounded-xl bg-sona/15 text-sona grid place-items-center"><I size={22} /></div>
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-panel border border-edge p-4">
-        <select className={field} value={f.entity} onChange={set('entity')}><option value="">Tous les quotas</option>{ENTITIES.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
-        <select className={field} value={f.centre} onChange={set('centre')}><option value="">Tous les centres</option>{CENTRES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <select className={field} value={f.size} onChange={set('size')}><option value="">Toute taille de famille</option>{sizes.map((n) => <option key={n} value={n}>{n} pers.</option>)}</select>
-        <select className={field} value={f.status} onChange={set('status')}><option value="">Tous les statuts</option>{STATUS.map((s) => <option key={s}>{s}</option>)}</select>
-        <label className="flex items-center gap-2 text-sm text-white/50">Séjour du <input type="date" className={field} value={f.from} onChange={set('from')} /> au <input type="date" className={field} value={f.to} onChange={set('to')} /></label>
-        {Object.values(f).some(Boolean) && <button onClick={() => setF(EMPTY)} className="h-10 px-3 flex items-center gap-2 rounded-lg text-sm text-sona hover:bg-sona/10 transition-colors"><RotateCcw size={15} />Réinitialiser</button>}
-      </div>
-      <div className="rounded-2xl bg-panel border border-edge overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-white/45 border-b border-edge"><tr>{['Bénéficiaire', 'Quota', 'Centre', 'Séjour', 'Famille', 'Statut', ''].map((h) => <th key={h} className="px-5 py-4 font-semibold">{h}</th>)}</tr></thead>
-          <tbody>
-            {rows.map((b) => (
-              <tr key={b.id} onClick={() => setSel(b)} className="border-b border-edge/60 hover:bg-white/[.03] cursor-pointer transition-colors">
-                <td className="px-5 py-4"><b>{b.name}</b><span className="block text-xs text-white/40">Mat. {b.mat}</span></td>
-                <td className="px-5 py-4 text-white/70">{entName(b.entity)}</td>
-                <td className="px-5 py-4"><span className="font-semibold">{centre(b.centre)?.name}</span><span className="block text-xs text-white/40">{centre(b.centre)?.site}</span></td>
-                <td className="px-5 py-4 text-white/70 whitespace-nowrap">{fr(b.from)} – {fr(b.to)}</td>
-                <td className="px-5 py-4">{size(b)} pers.</td>
-                <td className="px-5 py-4"><Badge s={b.status} /></td>
-                <td className="px-5 py-4"><div className="flex gap-1 justify-end">
-                  <button onClick={(e) => { e.stopPropagation(); setSel(b) }} title="Détails" className="size-9 grid place-items-center rounded-lg hover:bg-white/10"><Eye size={17} /></button>
-                  <button onClick={(e) => { e.stopPropagation(); printPEC(b) }} title="Imprimer la prise en charge" className="size-9 grid place-items-center rounded-lg text-sona hover:bg-sona/15"><Printer size={17} /></button>
-                </div></td>
-              </tr>
-            ))}
-            {!rows.length && <tr><td colSpan="7" className="p-10 text-center text-white/40">Aucun bénéficiaire ne correspond aux filtres.</td></tr>}
-          </tbody>
-          <tfoot><tr className="bg-white/[.03] font-bold">
-            <td colSpan="4" className="px-5 py-4 text-sona">Total : {rows.length} bénéficiaire{rows.length > 1 ? 's' : ''}</td>
-            <td className="px-5 py-4">{persons} pers.</td><td colSpan="2" />
-          </tr></tfoot>
-        </table>
-      </div>
-      {sel && (
-        <div className="fixed inset-0 z-50 bg-black/60 anim-fade" onClick={() => setSel(null)}>
-          <aside onClick={(e) => e.stopPropagation()} className="absolute right-0 inset-y-0 w-[min(100vw,420px)] bg-panel border-l border-edge p-6 overflow-y-auto anim-slide">
-            <div className="flex justify-between"><Badge s={sel.status} /><button onClick={() => setSel(null)} aria-label="Fermer" className="text-white/50 hover:text-white"><X size={20} /></button></div>
-            <h2 className="text-2xl font-extrabold mt-4">{sel.name}</h2>
-            <p className="text-white/50 text-sm">Matricule {sel.mat}</p>
-            <dl className="mt-6 grid grid-cols-2 gap-4 text-sm">
-              {[['Quota', entName(sel.entity)], ['Unité', sel.unite], ['Centre', centre(sel.centre)?.name], ['Séjour', `${fr(sel.from)} – ${fr(sel.to)}`]].map(([k, v]) => (
-                <div key={k} className="rounded-xl bg-ink border border-edge p-3"><dt className="text-white/40 text-xs">{k}</dt><dd className="font-semibold mt-0.5">{v}</dd></div>))}
-            </dl>
-            <h3 className="mt-8 mb-3 font-bold">Accompagnants ({sel.members.length})</h3>
-            <ul className="space-y-2">{sel.members.map((r, i) => (
-              <li key={i} className="flex justify-between rounded-xl bg-ink border border-edge px-4 py-3 text-sm"><span>Accompagnant {i + 1}</span><span className="text-sona">{r}</span></li>))}
-              {!sel.members.length && <li className="text-white/40 text-sm">Aucun accompagnant déclaré.</li>}</ul>
-            <button onClick={() => printPEC(sel)} className="mt-8 w-full h-11 rounded-xl bg-sona text-black font-bold flex items-center justify-center gap-2 hover:brightness-110 transition"><Printer size={18} />Imprimer la prise en charge</button>
-          </aside>
-        </div>
+    <div className="page">
+      <PageHeader
+        title="Centre familial"
+        icon={Tent}
+        actions={
+          <>
+            {activeView === 'dossiers' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowF((s) => !s)}
+                  className={cn('btn-outline shrink-0', activeFilters > 0 && '!border-accent/50 !bg-accent/15 !text-accent')}
+                >
+                  <SlidersHorizontal size={15} />Filtrer
+                  {activeFilters > 0 && (
+                    <span className="rounded-full bg-accent px-1.5 text-[10px] font-black text-onaccent">{activeFilters}</span>
+                  )}
+                </button>
+                {activeFilters > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => { reset(); setShowF(false) }}
+                    className="icon-btn shrink-0 border border-line bg-surface hover:!border-danger/50 hover:!text-danger"
+                    aria-label="Effacer les filtres"
+                    title="Effacer les filtres"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+                <ExportButton
+                  filename="centre-familial"
+                  sheetName="Centre familial"
+                  module="Centre familial"
+                  columns={[
+                    { label: 'Bénéficiaire', width: 28 },
+                    { label: 'Matricule', width: 14 },
+                    { label: 'Unité', width: 26 },
+                    { label: 'Structure', width: 24 },
+                    { label: 'Centre', width: 20 },
+                    { label: 'Saison', width: 10, align: 'center' },
+                    { label: 'Arrivée', width: 13, align: 'center' },
+                    { label: 'Départ', width: 13, align: 'center' },
+                    { label: 'Famille', width: 10, align: 'center' },
+                    { label: 'Accompagnants', width: 30 },
+                    { label: 'Statut', width: 14 },
+                  ]}
+                  rows={exportRows}
+                  onExported={onExport}
+                />
+              </>
+            )}
+            {canQuota && (
+              <button
+                type="button"
+                onClick={() => onViewChange?.(activeView === 'quotas' ? 'dossiers' : 'quotas')}
+                className={cn('btn-outline shrink-0', activeView === 'quotas' && '!border-accent/50 !bg-accent/15 !text-accent')}
+              >
+                {activeView === 'quotas' ? <FolderOpen size={15} /> : <Gauge size={15} />}
+                {activeView === 'quotas' ? 'Dossiers' : 'Quotas'}
+              </button>
+            )}
+            {activeView === 'dossiers' && canCreate && onCreate && (
+              <button onClick={onCreate} className="btn-primary"><Plus size={16} />Nouveau</button>
+            )}
+          </>
+        }
+      />
+
+      {activeView === 'quotas' ? (
+        <Quotas
+          embedded
+          quotas={quotas}
+          benef={benef}
+          activity={activity}
+          season={SEASON}
+          onTransfer={onTransfer}
+          onExport={onExport}
+        />
+      ) : (
+        <>
+          {showF && (
+            <section className="card mb-4 grid grid-cols-1 animate-rise gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-4">
+              <div>
+                <label className="label">Structure</label>
+                <Select value={f.entity} onChange={(x) => setF({ ...f, entity: x })} options={ENTITIES} placeholder="Toutes les structures" />
+              </div>
+              <div>
+                <label className="label">Centre</label>
+                <Select value={f.centre} onChange={(x) => setF({ ...f, centre: x })} options={CENTRES} placeholder="Tous les centres" />
+              </div>
+              <div>
+                <label className="label">Statut</label>
+                <Select value={f.status} onChange={(x) => setF({ ...f, status: x })} options={STATUS} placeholder="Tous les statuts" />
+              </div>
+              <div>
+                <label className="label">Saison</label>
+                <Select
+                  value={f.season}
+                  onChange={(x) => setF({ ...f, season: x })}
+                  options={seasons.map((s) => [String(s), `Saison ${s}`])}
+                  placeholder="Toutes les saisons"
+                />
+              </div>
+              <div>
+                <label className="label">Taille de famille</label>
+                <Select value={f.size} onChange={(x) => setF({ ...f, size: x })} options={sizes.map((n) => [String(n), `${n} pers.`])} placeholder="Toutes les tailles" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="label">Séjour</label>
+                <div className="flex items-center gap-2">
+                  <input type="date" aria-label="Séjour du" className="input" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
+                  <span className="shrink-0 text-xs font-bold uppercase tracking-wider text-muted">au</span>
+                  <input type="date" aria-label="Séjour au" className="input" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
+                </div>
+              </div>
+              <div className="flex items-end lg:col-span-1">
+                <button className="btn-ghost" onClick={reset} disabled={!activeFilters}>
+                  <RotateCcw size={14} />Réinitialiser
+                </button>
+              </div>
+            </section>
+          )}
+
+          <div className="card overflow-hidden">
+            <table className="w-full table-fixed text-sm">
+              <thead className="border-b border-line bg-surface2/60">
+                <tr>
+                  <th className="w-[55%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-4 sm:px-4 sm:first:pl-5 md:w-[34%] lg:w-[26%] xl:w-[22%]">Bénéficiaire</th>
+                  <th className="w-[15%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:px-4 md:w-[12%] lg:w-[10%] xl:w-[8%]">Saison</th>
+                  <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted md:table-cell md:w-[26%] lg:w-[18%] xl:w-[14%]">Structure</th>
+                  <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted lg:table-cell lg:w-[20%] xl:w-[16%]">Centre</th>
+                  <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted xl:table-cell xl:w-[18%]">Séjour</th>
+                  <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted xl:table-cell xl:w-[8%]">Famille</th>
+                  <th className="w-[30%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:px-4 md:w-[24%] lg:w-[18%] xl:w-[14%]">Statut</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((b) => (
+                  <tr
+                    key={b.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openRow(b)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        openRow(b)
+                      }
+                    }}
+                    className={cn(
+                      'cursor-pointer border-t border-line align-middle transition-colors first:border-t-0 hover:bg-surface2/70 focus-visible:bg-surface2/70 focus-visible:outline-none',
+                      b.status === 'Désisté' && 'opacity-60',
+                    )}
+                  >
+                    <td className="px-3 py-3.5 first:pl-4 sm:px-4 sm:first:pl-5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-surface2 text-[11px] font-black text-muted">
+                          {(b.name || '?').split(/[\s-]+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('')}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-[13.5px] font-semibold">{b.name}</p>
+                          <p className="truncate text-[11px] text-muted">Mat. {b.mat}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3.5 text-[13px] font-semibold sm:px-4">{seasonOf(b) || '—'}</td>
+                    <td className="hidden truncate px-4 py-3.5 text-[13px] text-muted md:table-cell">{entName(b.entity)}</td>
+                    <td className="hidden px-4 py-3.5 lg:table-cell">
+                      <span className="block truncate text-[13px] font-semibold">{centre(b.centre)?.name}</span>
+                      <span className="block truncate text-[11px] text-muted">{centre(b.centre)?.site}</span>
+                    </td>
+                    <td className="hidden truncate px-4 py-3.5 text-[13px] text-muted xl:table-cell">{fr(b.from)} – {fr(b.to)}</td>
+                    <td className="hidden px-4 py-3.5 text-[13px] xl:table-cell">{size(b)} pers.</td>
+                    <td className="px-3 py-3.5 sm:px-4"><Badge s={b.status} /></td>
+                  </tr>
+                ))}
+                {!rows.length && (
+                  <tr>
+                    <td colSpan="7" className="px-5 py-14 text-center">
+                      <SearchX size={24} className="mx-auto mb-2 text-muted/60" />
+                      <p className="text-sm font-semibold">Aucun bénéficiaire</p>
+                      <p className="mt-1 text-xs text-muted">Aucun dossier ne correspond aux filtres sélectionnés.</p>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
+
+      <BenefModal
+        b={sel}
+        onClose={() => setSel(null)}
+        onPrint={canPrint ? onPrint : undefined}
+        onConfirm={canManage ? (b) => ask('confirm', b) : undefined}
+        onDesist={canManage ? (b) => ask('desist', b) : undefined}
+      />
+
+      <ConfirmDialog
+        open={confirm?.type === 'confirm'}
+        onClose={() => setConfirm(null)}
+        title="Confirmer l’attribution ?"
+        description={
+          confirm?.b
+            ? `Êtes-vous sûr de vouloir confirmer l’attribution de ${confirm.b.name} au ${centre(confirm.b.centre)?.name} pour le séjour du ${fr(confirm.b.from)} au ${fr(confirm.b.to)} ? Une place sera définitivement déduite du quota ${entName(confirm.b.entity)}.`
+            : ''
+        }
+        confirmLabel="Confirmer l’attribution"
+        tone="success"
+        icon={CheckCircle2}
+        onConfirm={() => {
+          const ok = onConfirm(confirm.b)
+          if (ok) setConfirm(null)
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirm?.type === 'desist'}
+        onClose={() => setConfirm(null)}
+        title="Enregistrer un désistement ?"
+        description={
+          confirm?.b
+            ? `Êtes-vous sûr de vouloir enregistrer le désistement de ${confirm.b.name} ? Son séjour au ${centre(confirm.b.centre)?.name} sera annulé et sa place sera immédiatement libérée dans le quota ${entName(confirm.b.entity)}. Cette action est irréversible.`
+            : ''
+        }
+        confirmLabel="Oui, enregistrer le désistement"
+        tone="danger"
+        icon={Ban}
+        onConfirm={() => {
+          onDesist(confirm.b)
+          setConfirm(null)
+        }}
+      />
     </div>
   )
 }

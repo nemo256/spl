@@ -1,52 +1,106 @@
 import { useState } from 'react'
-import { Head } from '../components/ui'
-import { MODULES, ROLES } from '../data'
+import { Moon, Palette, Settings as SettingsIcon, ShieldCheck, Sun, UserRound } from 'lucide-react'
+import { Avatar, PageHeader, Toggle } from '../components/ui'
+import { MODULES } from '../data'
+import { useTheme } from '../store/AppContext'
+import { cn, roleLabel, rolesLabel } from '../lib/utils'
 
-const Toggle = ({ on, set, label }) => (
-  <button role="switch" aria-checked={on} aria-label={label} onClick={() => set(!on)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? 'bg-sona' : 'bg-white/15'}`}>
-    <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white transition-transform ${on ? 'translate-x-5' : ''}`} />
-  </button>
-)
-const card = 'rounded-2xl bg-panel border border-edge p-6'
-const input = 'w-full h-11 rounded-lg bg-ink border border-edge px-3 text-sm outline-none focus:border-sona transition'
+const card = 'card p-4 sm:p-5'
+const row = 'flex flex-wrap items-center justify-between gap-4 py-3.5 border-b border-line last:border-0'
 
-export default function Settings({ me }) {
-  const [p, setP] = useState({ mail: true, confirm: true, anim: true })
-  const [pw, setPw] = useState({ old: '', next: '', again: '' })
-  const [msg, setMsg] = useState(null)
-  const flip = (k) => (v) => { setP({ ...p, [k]: v }); if (k === 'anim') document.documentElement.classList.toggle('no-anim', !v) }
-  const savePw = (e) => {
-    e.preventDefault()
-    setMsg(pw.next.length < 6 ? ['err', 'Le nouveau mot de passe doit contenir au moins 6 caractères.'] : pw.next !== pw.again ? ['err', 'Les deux mots de passe ne correspondent pas.'] : ['ok', 'Mot de passe mis à jour.'])
-    if (pw.next.length >= 6 && pw.next === pw.again) setPw({ old: '', next: '', again: '' })
-  }
-  const prefs = [['mail', 'Notifications par e-mail', 'Recevoir un e-mail à chaque nouvelle demande'], ['confirm', 'Confirmer avant impression', 'Demander confirmation avant d’imprimer une prise en charge'], ['anim', 'Animations', 'Transitions et effets de l’interface']]
+export default function Settings({ me, roles }) {
+  const [p, setP] = useState({ mail: true, confirm: true })
+  const { theme, setTheme, animations, setAnimations } = useTheme()
+
+  const flip = (k) => (v) => setP({ ...p, [k]: v })
+  const prefs = [
+    ['mail', 'Notifications par e-mail', 'Recevoir un e-mail à chaque nouvelle demande'],
+    ['confirm', 'Confirmer avant impression', 'Demander confirmation avant d’imprimer une prise en charge'],
+  ]
+
   return (
-    <div className="p-6 space-y-6 max-w-3xl">
-      <Head title="Paramètres" sub="Votre profil, vos préférences et votre mot de passe" />
-      <section className={card}>
-        <h2 className="font-bold mb-4">Profil</h2>
-        <dl className="grid sm:grid-cols-3 gap-4 text-sm">
-          {[['Nom', me.name], ['Identifiant', me.username], ['Rôle', ROLES[me.role]?.label]].map(([k, v]) => (
-            <div key={k} className="rounded-xl bg-ink border border-edge p-3"><dt className="text-white/40 text-xs">{k}</dt><dd className="font-semibold mt-0.5">{v}</dd></div>))}
-        </dl>
-        <p className="mt-4 text-sm text-white/50">Modules accessibles : {MODULES.filter((m) => me.access.includes(m.id)).map((m) => m.label).join(', ') || 'aucun'}</p>
-      </section>
-      <section className={card}>
-        <h2 className="font-bold mb-2">Préférences</h2>
-        {prefs.map(([k, t, d]) => (
-          <div key={k} className="flex items-center justify-between gap-4 py-3 border-b border-edge/60 last:border-0">
-            <div><p className="font-semibold text-sm">{t}</p><p className="text-xs text-white/45">{d}</p></div><Toggle on={p[k]} set={flip(k)} label={t} />
-          </div>))}
-      </section>
-      <form onSubmit={savePw} className={card + ' space-y-3'}>
-        <h2 className="font-bold">Mot de passe</h2>
-        <input type="password" required className={input} placeholder="Mot de passe actuel" value={pw.old} onChange={(e) => setPw({ ...pw, old: e.target.value })} />
-        <input type="password" required className={input} placeholder="Nouveau mot de passe" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
-        <input type="password" required className={input} placeholder="Confirmer le nouveau mot de passe" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} />
-        {msg && <p className={`text-sm ${msg[0] === 'ok' ? 'text-emerald-400' : 'text-red-400'}`}>{msg[1]}</p>}
-        <button className="h-11 px-5 rounded-xl bg-sona text-black font-bold hover:brightness-110 active:scale-95 transition">Mettre à jour</button>
-      </form>
+    <div className="page max-w-5xl">
+      <PageHeader title="Paramètres" icon={SettingsIcon} />
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <section className={card}>
+          <h2 className="mb-4 flex items-center gap-2.5 text-[14px] font-extrabold">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/15 text-accent"><UserRound size={16} /></span>
+            Profil
+          </h2>
+          <div className="flex items-center gap-3">
+            <Avatar name={me.name} size={52} />
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-extrabold">{me.name}</p>
+              <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-muted">{rolesLabel(me.roles, roles)}</p>
+            </div>
+          </div>
+          <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {[['Nom', me.name], ['Identifiant', me.username], ['Rôles', rolesLabel(me.roles, roles)]].map(([k, v]) => (
+              <div key={k} className="rounded-3xl border border-line bg-surface2/40 p-3">
+                <dt className="eyebrow">{k}</dt>
+                <dd className="mt-0.5 text-[13px] font-semibold">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            {me.roles?.map((r) => (
+              <span key={r} className="chip text-muted"><ShieldCheck size={12} className="text-accent" />{roleLabel(r, roles)}</span>
+            ))}
+            {MODULES.filter((m) => me.access.includes(m.id)).map((m) => (
+              <span key={m.id} className="chip text-muted">{m.label}</span>
+            ))}
+            {!me.access.length && <span className="text-xs text-muted">Aucun module accessible.</span>}
+          </div>
+        </section>
+
+        <section className={card}>
+          <h2 className="mb-1 flex items-center gap-2.5 text-[14px] font-extrabold">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/15 text-accent"><SettingsIcon size={16} /></span>
+            Préférences
+          </h2>
+          <div>
+            {prefs.map(([k, t, d]) => (
+              <div key={k} className={row}>
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-semibold">{t}</p>
+                  <p className="mt-0.5 text-[11.5px] text-muted">{d}</p>
+                </div>
+                <Toggle on={p[k]} set={flip(k)} label={t} />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className={cn(card, 'lg:col-span-2')}>
+          <h2 className="mb-1 flex items-center gap-2.5 text-[14px] font-extrabold">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/15 text-accent"><Palette size={16} /></span>
+            Apparence
+          </h2>
+          <div>
+            <div className={row}>
+              <div>
+                <p className="text-[13.5px] font-semibold">Thème</p>
+                <p className="mt-0.5 text-[11.5px] text-muted">Le thème sombre est le thème par défaut.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[['dark', 'Sombre', Moon], ['light', 'Clair', Sun]].map(([id, label, I]) => (
+                  <button key={id} onClick={() => setTheme(id)} className={cn('btn-outline btn-sm', theme === id && '!border-accent !bg-accent/10 !text-accent')}>
+                    <I size={14} />{label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className={row}>
+              <div>
+                <p className="text-[13.5px] font-semibold">Animations</p>
+                <p className="mt-0.5 text-[11.5px] text-muted">Transitions courtes des fenêtres et des listes.</p>
+              </div>
+              <Toggle on={animations} set={setAnimations} label="Animations" />
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   )
 }
