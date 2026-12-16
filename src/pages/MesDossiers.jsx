@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import {
-  Ban, CheckCircle2, FolderOpen, Plane, Plus, ShieldCheck, Tent,
+  Ban, CheckCircle2, FolderOpen, Plane, Plus, ShieldCheck, Tent, Waves,
 } from 'lucide-react'
 import { Avatar, Badge, ConfirmDialog, EmptyState, PageHeader, Segmented } from '../components/ui'
 import BenefModal from '../components/BenefModal'
 import OmraModal from '../components/OmraModal'
-import { centre, entName, SEASON } from '../data'
+import { centre, cureCentre, entName, SEASON, sessionById } from '../data'
 import { samePerson, seasonOf } from '../lib/quota'
 import { cn, fr, rolesLabel } from '../lib/utils'
 
@@ -30,20 +30,27 @@ function DateBlock({ date, tone = 'accent' }) {
 }
 
 export default function MesDossiers({
-  me, roles, benef, omra, q = '', onCreate, onPrint, onConfirm, onDesist,
+  me, roles, benef, cures = [], omra, q = '', onCreate,
+  onEditCentre, onEditCure, onPrint,
+  onConfirm, onDesist, onConfirmCure, onDesistCure,
+  season = SEASON,
 }) {
   const [tab, setTab] = useState('all')
   const [sel, setSel] = useState(null)
+  const [selCure, setSelCure] = useState(null)
   const [omraSel, setOmraSel] = useState(null)
   const [confirm, setConfirm] = useState(null)
 
   const mine = benef
-    .filter((b) => samePerson(b, me))
+    .filter((b) => samePerson(b, me) && seasonOf(b) === season)
+    .sort((a, b) => String(b.from).localeCompare(String(a.from)))
+  const mineCures = cures
+    .filter((b) => samePerson(b, me) && seasonOf(b) === season)
     .sort((a, b) => String(b.from).localeCompare(String(a.from)))
   const mineOmra = omra
     .filter((o) => samePerson(o, me))
     .sort((a, b) => String(a.depart).localeCompare(String(b.depart)))
-  const currentSeason = mine.find((b) => b.status !== 'Désisté' && seasonOf(b) === SEASON)
+  const currentSeason = mine.find((b) => b.status !== 'Désisté' && seasonOf(b) === season)
   const canCreate = !!onCreate && !currentSeason
 
   const term = q.toLowerCase()
@@ -52,18 +59,26 @@ export default function MesDossiers({
     return `${b.name} ${b.mat} ${b.status} ${entName(b.entity)} ${centre(b.centre)?.name} ${centre(b.centre)?.site}`
       .toLowerCase().includes(term)
   }
+  const matchCure = (b) => {
+    if (!term) return true
+    return `${b.name} ${b.mat} ${b.status} ${entName(b.entity)} ${cureCentre(b.centre)?.name} ${cureCentre(b.centre)?.site}`
+      .toLowerCase().includes(term)
+  }
   const matchOmra = (o) => {
     if (!term) return true
     return `${o.name} ${o.mat} ${o.status} ${o.duree} ${entName(o.entity)}`.toLowerCase().includes(term)
   }
 
-  const benefRows = tab === 'omra' ? [] : mine.filter(matchBenef)
-  const omraRows = tab === 'centre' ? [] : mineOmra.filter(matchOmra)
-  const nothing = !benefRows.length && !omraRows.length
+  const benefRows = tab === 'cure' || tab === 'omra' ? [] : mine.filter(matchBenef)
+  const cureRows = tab === 'centre' || tab === 'omra' ? [] : mineCures.filter(matchCure)
+  const omraRows = tab === 'centre' || tab === 'cure' ? [] : mineOmra.filter(matchOmra)
+  const nothing = !benefRows.length && !cureRows.length && !omraRows.length
   const ask = (type, b) => {
     setSel(null)
+    setSelCure(null)
     setConfirm({ type, b })
   }
+  const isCureConfirm = confirm?.type?.endsWith('-cure')
 
   return (
     <div className="page">
@@ -74,7 +89,7 @@ export default function MesDossiers({
           canCreate
             ? <button className="btn-primary" onClick={onCreate}><Plus size={16} />Nouvelle demande</button>
             : currentSeason
-              ? <span className="chip text-muted">Saison {SEASON} déjà utilisée</span>
+              ? <span className="chip text-muted">Exercice {season} déjà utilisé</span>
               : null
         }
       />
@@ -99,8 +114,9 @@ export default function MesDossiers({
           value={tab}
           onChange={setTab}
           items={[
-            { id: 'all', label: 'Tous', count: mine.length + mineOmra.length },
+            { id: 'all', label: 'Tous', count: mine.length + mineCures.length + mineOmra.length },
             { id: 'centre', label: 'Centre familial', count: mine.length },
+            { id: 'cure', label: 'Cure thermale', count: mineCures.length },
             { id: 'omra', label: 'Omra', count: mineOmra.length },
           ]}
         />
@@ -113,7 +129,7 @@ export default function MesDossiers({
             title={term ? 'Aucun résultat' : 'Aucun dossier personnel'}
             text={term
               ? 'Aucun dossier ne correspond à cette recherche.'
-              : 'Aucune demande de centre familial ou de dossier Omra n’est associé à votre matricule pour le moment.'}
+              : 'Aucune demande de centre familial, de cure thermale ou de dossier Omra n’est associé à votre matricule pour le moment.'}
             action={!term && canCreate ? <button className="btn-primary" onClick={onCreate}><Plus size={15} />Créer une demande</button> : undefined}
           />
         </div>
@@ -127,6 +143,7 @@ export default function MesDossiers({
               <div className="space-y-2.5">
                 {benefRows.map((b) => {
                   const c = centre(b.centre)
+                  const s = sessionById(b.session)
                   const cancelled = b.status === 'Désisté'
                   return (
                     <article
@@ -154,8 +171,58 @@ export default function MesDossiers({
                           </div>
                           <p className="mt-0.5 truncate text-[11.5px] text-muted">{c?.site}</p>
                           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
-                            <span>Séjour : <b className="font-semibold text-fg">{fr(b.from)} – {fr(b.to)}</b></span>
-                            <span>Saison {seasonOf(b) || '—'}</span>
+                            <span>{s ? `${s.label} · ${fr(s.from)} – ${fr(s.to)}` : `Séjour : ${fr(b.from)} – ${fr(b.to)}`}</span>
+                            <span>Exercice {seasonOf(b) || '—'}</span>
+                            <span>{sizeOf(b)} pers.</span>
+                            <span>Structure {entName(b.entity)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
+          {cureRows.length > 0 && (
+            <section>
+              <h2 className="mb-2.5 flex items-center gap-2 px-1 text-[11px] font-black uppercase tracking-[0.14em] text-muted">
+                <Waves size={14} className="text-info" />Cure thermale
+              </h2>
+              <div className="space-y-2.5">
+                {cureRows.map((b) => {
+                  const c = cureCentre(b.centre)
+                  const s = sessionById(b.session)
+                  const cancelled = b.status === 'Désisté'
+                  return (
+                    <article
+                      key={b.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelCure(b)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setSelCure(b)
+                        }
+                      }}
+                      className={cn(
+                        'card cursor-pointer p-4 transition-colors hover:border-info/40 focus-visible:border-info/50 focus-visible:outline-none sm:p-5',
+                        cancelled && 'opacity-65',
+                      )}
+                    >
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                        <DateBlock date={b.from} tone="info" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="truncate text-[14px] font-extrabold">{c?.name || 'Cure thermale'}</h3>
+                            <Badge s={b.status} />
+                          </div>
+                          <p className="mt-0.5 truncate text-[11.5px] text-muted">{c?.site}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
+                            <span>{s ? `${s.label} · ${fr(s.from)} – ${fr(s.to)}` : `Cure : ${fr(b.from)} – ${fr(b.to)}`}</span>
+                            <span>Exercice {seasonOf(b) || '—'}</span>
                             <span>{sizeOf(b)} pers.</span>
                             <span>Structure {entName(b.entity)}</span>
                           </div>
@@ -213,46 +280,62 @@ export default function MesDossiers({
 
       <BenefModal
         b={sel}
+        kind="centre"
         onClose={() => setSel(null)}
+        onEdit={onEditCentre}
         onPrint={onPrint}
-        onConfirm={(b) => ask('confirm', b)}
-        onDesist={(b) => ask('desist', b)}
+        onConfirm={onConfirm ? (b) => ask('confirm', b) : undefined}
+        onDesist={onDesist ? (b) => ask('desist', b) : undefined}
+      />
+
+      <BenefModal
+        b={selCure}
+        kind="cure"
+        onClose={() => setSelCure(null)}
+        onEdit={onEditCure}
+        onConfirm={onConfirmCure ? (b) => ask('confirm-cure', b) : undefined}
+        onDesist={onDesistCure ? (b) => ask('desist-cure', b) : undefined}
       />
 
       <OmraModal r={omraSel} onClose={() => setOmraSel(null)} />
 
       <ConfirmDialog
-        open={confirm?.type === 'confirm'}
+        open={confirm?.type === 'confirm' || confirm?.type === 'confirm-cure'}
         onClose={() => setConfirm(null)}
-        title="Confirmer l’attribution ?"
+        title={isCureConfirm ? 'Confirmer la cure ?' : 'Confirmer l’attribution ?'}
         description={
           confirm?.b
-            ? `Êtes-vous sûr de vouloir confirmer l’attribution de ${confirm.b.name} au ${centre(confirm.b.centre)?.name} ? Une place sera définitivement déduite du quota ${entName(confirm.b.entity)}.`
+            ? isCureConfirm
+              ? `Êtes-vous sûr de vouloir confirmer la cure de ${confirm.b.name} à ${cureCentre(confirm.b.centre)?.name} ? Une place sera définitivement déduite du quota ${entName(confirm.b.entity)}.`
+              : `Êtes-vous sûr de vouloir confirmer l’attribution de ${confirm.b.name} au ${centre(confirm.b.centre)?.name} ? Une place sera définitivement déduite du quota ${entName(confirm.b.entity)}.`
             : ''
         }
-        confirmLabel="Confirmer l’attribution"
+        confirmLabel={isCureConfirm ? 'Confirmer la cure' : 'Confirmer l’attribution'}
         tone="success"
         icon={CheckCircle2}
         onConfirm={() => {
-          const ok = onConfirm(confirm.b)
+          const ok = isCureConfirm ? onConfirmCure?.(confirm.b) : onConfirm?.(confirm.b)
           if (ok) setConfirm(null)
         }}
       />
 
       <ConfirmDialog
-        open={confirm?.type === 'desist'}
+        open={confirm?.type === 'desist' || confirm?.type === 'desist-cure'}
         onClose={() => setConfirm(null)}
         title="Enregistrer un désistement ?"
         description={
           confirm?.b
-            ? `Êtes-vous sûr de vouloir enregistrer le désistement de ${confirm.b.name} ? Son séjour au ${centre(confirm.b.centre)?.name} sera annulé et sa place sera immédiatement libérée dans le quota ${entName(confirm.b.entity)}. Cette action est irréversible.`
+            ? confirm.b.status === 'Désisté'
+              ? 'Ce dossier a déjà fait l’objet d’un désistement.'
+              : `Êtes-vous sûr de vouloir enregistrer le désistement de ${confirm.b.name} ? ${isCureConfirm ? 'Sa cure' : 'Son séjour'} sera annulé et sa place sera immédiatement libérée dans le quota ${entName(confirm.b.entity)}. Cette action est irréversible.`
             : ''
         }
         confirmLabel="Oui, enregistrer le désistement"
         tone="danger"
         icon={Ban}
         onConfirm={() => {
-          onDesist(confirm.b)
+          if (isCureConfirm) onDesistCure?.(confirm.b)
+          else onDesist?.(confirm.b)
           setConfirm(null)
         }}
       />

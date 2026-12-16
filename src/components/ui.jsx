@@ -94,7 +94,7 @@ export function PageHeader({ title, icon: I, actions, children }) {
       <div className="min-w-0">
         <h1 className="title-xl flex items-center gap-3">
           {I && (
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-line bg-surface2 text-accent sm:h-14 sm:w-14">
+            <span className="grid h-12 w-12 shrink-0 animate-pop place-items-center rounded-full border border-line bg-gradient-to-br from-accent/15 via-surface2 to-surface2 text-accent sm:h-14 sm:w-14">
               <I size={24} />
             </span>
           )}

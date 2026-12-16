@@ -5,7 +5,7 @@ import ExportButton from '../components/ExportButton'
 import OmraModal from '../components/OmraModal'
 import { entName } from '../data'
 import { fr } from '../lib/utils'
-export default function Omra({ rows, q, onCreate, onExport }) {
+export default function Omra({ rows, q, onCreate, onEdit, onExport }) {
   const [sel, setSel] = useState(null)
   const list = rows.filter((r) => `${r.name} ${r.mat} ${entName(r.entity)}`.toLowerCase().includes(q.toLowerCase()))
 
@@ -94,7 +94,7 @@ export default function Omra({ rows, q, onCreate, onExport }) {
         </table>
       </div>
 
-      <OmraModal r={sel} onClose={() => setSel(null)} />
+      <OmraModal r={sel} onClose={() => setSel(null)} onEdit={onEdit} />
     </div>
   )
 }

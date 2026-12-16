@@ -49,9 +49,36 @@ export const norm = (s = '') =>
 export const isTyping = (el) =>
   !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)
 
+export const normalizeMember = (m) => {
+  if (!m) return { relation: 'Époux', name: '', birth: '' }
+  if (typeof m === 'string') return { relation: m, name: '', birth: '' }
+  return {
+    relation: m.relation || 'Autre',
+    name: m.name || '',
+    birth: m.birth || '',
+    ...(m.id ? { id: m.id } : {}),
+  }
+}
+
+export const normalizeMembers = (list = []) =>
+  (Array.isArray(list) ? list : []).filter(Boolean).map(normalizeMember)
+
+export const memberRelation = (m) => normalizeMember(m).relation
+export const memberName = (m) => normalizeMember(m).name
+export const memberBirth = (m) => normalizeMember(m).birth
+
+export const fileSize = (bytes = 0) => {
+  if (!bytes) return '0 Ko'
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`
+}
+
+export const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`
+
 const ROLE_LABELS = {
   admin: 'Administrateur',
   cf: 'Gestionnaire centre familial',
+  cure: 'Gestionnaire cure thermale',
   omra: 'Gestionnaire Omra',
   sport: 'Gestionnaire championnats',
   viewer: 'Consultation',

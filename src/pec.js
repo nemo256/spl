@@ -1,4 +1,5 @@
 import { centre, entName } from './data'
+import { normalizeMembers } from './lib/utils'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const fr = (d) => (d ? d.split('-').reverse().join('/') : '…/…/20….')
@@ -6,10 +7,14 @@ const fr = (d) => (d ? d.split('-').reverse().join('/') : '…/…/20….')
 // Prise en charge au format du modèle « PRISE EN CHARGE DES CF »
 export function printPEC(x) {
   const w = window.open('', '_blank'); if (!w) return
-  const c = centre(x.centre), n = x.members.length
+  const c = centre(x.centre)
+  const members = normalizeMembers(x.members)
+  const n = members.length
   const num = `${String(x.id % 1000).padStart(3, '0')}/${(x.from || '').slice(0, 4) || new Date().getFullYear()}`
-  const rows = Array.from({ length: Math.max(n, 5) }, (_, i) =>
-    `<tr><td>${String(i + 1).padStart(2, '0')}</td><td></td><td></td><td>${esc(x.members[i])}</td></tr>`).join('')
+  const rows = Array.from({ length: Math.max(n, 5) }, (_, i) => {
+    const m = members[i]
+    return `<tr><td>${String(i + 1).padStart(2, '0')}</td><td>${esc(m?.name || '')}</td><td>${esc(m?.birth ? fr(m.birth) : '')}</td><td>${esc(m?.relation || '')}</td></tr>`
+  }).join('')
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Prise en charge ${num}</title><style>
 @page{size:A4;margin:14mm 16mm}*{box-sizing:border-box}body{font:13px/1.5 Arial,sans-serif;color:#000;margin:0}
 .top{display:grid;grid-template-columns:100px 1fr 100px;gap:14px;align-items:center}.top img{width:100%}
@@ -31,7 +36,7 @@ ul{margin:4px 0 4px 18px;padding:0;list-style:'- '}li{margin:2px 0}h4{margin:12p
 <p>Sont pris en charge par la Direction Affaires Sociales pour un séjour au Centre familial des <b>${esc(c.name)}-${esc(c.site)}, SANS RESTAURATION.</b></p>
 <ul style="list-style:'* '"><li><u>Arrivée le</u> : ${fr(x.from)} à 15H00.</li><li><u>Départ le</u> : ${fr(x.to)} à 10H00.</li></ul>
 <p><u>Liste nominative des accompagnateurs</u> :</p>
-<table><tr><th>N°</th><th>Noms</th><th>Prénoms</th><th>Lien de Parenté</th></tr>${rows}</table>
+<table><tr><th>N°</th><th>Nom &amp; prénom</th><th>Date de naissance</th><th>Lien de parenté</th></tr>${rows}</table>
 <p>Les bénéficiaires sont tenus de :</p>
 <h4>1) Se munir des pièces justificatives suivantes :</h4><ul><li>Carte professionnelle, Pièce d’identité.</li></ul>
 <h4>2) De respecter :</h4><ul>

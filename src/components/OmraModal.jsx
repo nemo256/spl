@@ -1,4 +1,4 @@
-import { CalendarDays, Clock, Plane } from 'lucide-react'
+import { CalendarDays, Clock, Pencil, Plane } from 'lucide-react'
 import { entName } from '../data'
 import { fr } from '../lib/utils'
 import { Badge, Modal } from './ui'
@@ -10,7 +10,7 @@ const addDays = (date, days) => {
   return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-export default function OmraModal({ r, onClose }) {
+export default function OmraModal({ r, onClose, onEdit }) {
   if (!r) return null
   const days = Number.parseInt(r.duree, 10) || 0
   const incomplete = r.status === 'Dossier incomplet'
@@ -24,6 +24,11 @@ export default function OmraModal({ r, onClose }) {
       icon={Plane}
       tone="info"
       width="max-w-xl"
+      footer={onEdit ? (
+        <button className="btn-outline" onClick={() => { onEdit(r); onClose() }}>
+          <Pencil size={15} />Modifier
+        </button>
+      ) : undefined}
     >
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Badge s={r.status} />

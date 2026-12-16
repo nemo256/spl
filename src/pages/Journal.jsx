@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronsUpDown, FilterX, History } from 'lucide-react'
-import { ACTION_META, ACTION_TONES, metaOf } from '../lib/activity'
+import { ACTION_TONES, metaOf } from '../lib/activity'
 import { EmptyState, PageHeader, Select } from '../components/ui'
 import ExportButton from '../components/ExportButton'
 import { cn, fmtDate, roleLabel } from '../lib/utils'
@@ -17,13 +17,17 @@ export default function Journal({ activity, q = '', setQ, roles, users = [], onE
   const [sort, setSort] = useState({ key: 'ts', dir: 'desc' })
 
   const modules = useMemo(() => [...new Set(activity.map((l) => l.module).filter(Boolean))].sort(), [activity])
+  const actionLabels = useMemo(
+    () => [...new Set(activity.map((l) => metaOf(l.action).label))].sort((a, b) => a.localeCompare(b, 'fr')),
+    [activity],
+  )
   const actors = useMemo(
     () => [...new Set([...users.map((u) => u.name).filter(Boolean), ...activity.map((l) => l.actor).filter(Boolean)])].sort(),
     [activity, users],
   )
 
   const rows = useMemo(() => activity.filter((l) => {
-    if (action && l.action !== action) return false
+    if (action && metaOf(l.action).label !== action) return false
     if (module && l.module !== module) return false
     if (actor && l.actor !== actor) return false
     const d = l.ts.slice(0, 10)
@@ -108,7 +112,7 @@ export default function Journal({ activity, q = '', setQ, roles, users = [], onE
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <label className="label">Action</label>
-            <Select value={action} onChange={setAction} options={Object.entries(ACTION_META).map(([id, m]) => [id, m.label])} placeholder="Toutes" />
+            <Select value={action} onChange={setAction} options={actionLabels} placeholder="Toutes" />
           </div>
           <div>
             <label className="label">Module</label>

@@ -1,43 +1,101 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, ArrowLeftRight, CalendarDays, Gauge, Info, ShieldCheck, UserCheck,
 } from 'lucide-react'
-import { ENTITIES, SEASON, entName } from '../data'
-import { freeByEntity, totalUsed } from '../lib/quota'
+import { ENTITIES, SEASON, entName, sessionsOfSeason } from '../data'
+import {
+  freeByEntity, sessionQuotaTotal, totalUsed, usedByEntity, usedInSession,
+} from '../lib/quota'
 import { timeAgo } from '../lib/activity'
 import { PageHeader, Modal, Select } from '../components/ui'
+import SessionStrip from '../components/SessionStrip'
 import ExportButton from '../components/ExportButton'
-import { cn } from '../lib/utils'
+import { cn, todayISO } from '../lib/utils'
 
-export default function Quotas({ quotas, benef, activity = [], season = SEASON, onBack, onTransfer, onExport, embedded = false }) {
+const defaultSession = (sessions) => {
+  const today = todayISO()
+  return sessions.find((s) => today >= s.from && today <= s.to)
+    || sessions.find((s) => s.from >= today)
+    || sessions[0]
+}
+
+export default function Quotas({
+  quotas, sessionQuotas, benef, activity = [], season = SEASON, sessions,
+  onBack, onTransfer, onExport, embedded = false,
+  title = 'Quotas du centre familial',
+  subtitle = 'Répartition annuelle entre les structures',
+  module = 'Quotas',
+  filename = 'quotas-centre-familial',
+  totalHint = 'places réparties sur 12 structures',
+  rules,
+}) {
+  const list = useMemo(
+    () => (sessions?.length ? sessions : sessionsOfSeason(season)),
+    [sessions, season],
+  )
+  const [sid, setSid] = useState(() => defaultSession(list)?.id || '')
   const [t, setT] = useState({ from: 'r1', to: 'siege', n: 1 })
   const [sel, setSel] = useState(null)
 
-  const used = (id) => benef.filter((b) => b.entity === id && b.status !== 'Désisté' && Number(String(b.from).slice(0, 4)) === season).length
-  const free = (id) => freeByEntity(benef, quotas, id, season)
-  const total = Object.values(quotas).reduce((a, b) => a + b, 0)
+  useEffect(() => {
+    if (list.length && !list.some((s) => s.id === sid)) setSid(defaultSession(list)?.id || list[0].id)
+  }, [list, sid])
+
+  const selected = list.find((s) => s.id === sid) || list[0]
+  const sessionMap = sessionQuotas?.[sid] || {}
+  const annualTotal = Object.values(quotas).reduce((a, b) => a + b, 0)
   const usedTotal = totalUsed(benef, season)
-  const freeTotal = Math.max(0, total - usedTotal)
-  const pct = total ? Math.round((usedTotal / total) * 100) : 0
+  const freeTotal = Math.max(0, annualTotal - usedTotal)
+  const annualPct = annualTotal ? Math.round((usedTotal / annualTotal) * 100) : 0
+  const sessionTotal = sessionQuotaTotal(sessionMap)
+  const sessionUsed = usedInSession(benef, sid)
+  const sessionPct = sessionTotal ? Math.round((sessionUsed / sessionTotal) * 100) : 0
+
+  const used = (id) => usedByEntity(benef, id, season, sid)
+  const free = (id) => freeByEntity(benef, sessionMap, id, season, sid)
+  const annualUsed = (id) => usedByEntity(benef, id, season)
+  const annualFree = (id) => Math.max(0, (quotas[id] || 0) - annualUsed(id))
 
   const n = Number(t.n) || 0
   const err = typeof onTransfer !== 'function'
     ? 'Vous n’avez pas le droit de transférer des places.'
-    : t.from === t.to
-      ? 'Choisissez deux structures différentes.'
-      : n < 1
-        ? 'Indiquez au moins une place à transférer.'
-        : n > free(t.from)
-          ? `${entName(t.from)} ne dispose que de ${free(t.from)} place(s) libre(s).`
-          : ''
+    : !selected
+      ? 'Choisissez une session.'
+      : t.from === t.to
+        ? 'Choisissez deux structures différentes.'
+        : n < 1
+          ? 'Indiquez au moins une place à transférer.'
+          : n > free(t.from)
+            ? `${entName(t.from)} ne dispose que de ${free(t.from)} place(s) libre(s) pour la ${selected.label}.`
+            : ''
 
   const transfer = () => {
     if (err) return
-    onTransfer({ from: t.from, to: t.to, n })
+    onTransfer({ from: t.from, to: t.to, n, session: sid })
     setT((old) => ({ ...old, n: 1 }))
   }
 
-  const history = activity.filter((l) => l.action === 'quota_transfer').slice(0, 6)
+  const history = activity.filter((l) => l.action === 'quota_transfer' && l.module === module).slice(0, 6)
+
+  const exportRows = list.flatMap((s) => ENTITIES.map((e) => {
+    const q = sessionQuotas?.[s.id]?.[e.id] || 0
+    const u = usedByEntity(benef, e.id, season, s.id)
+    return [
+      s.label,
+      e.name,
+      q,
+      u,
+      Math.max(0, q - u),
+      `${q ? Math.round((u / q) * 100) : 0}%`,
+      quotas[e.id] || 0,
+    ]
+  }))
+
+  const ruleItems = rules || [
+    `Le quota annuel est de ${annualTotal} places, réparties sur ${list.length} sessions de l’exercice ${season}.`,
+    'Chaque structure dispose d’un quota par session. Un transfert déplace une place entre deux structures de la même session.',
+    'Un agent ne peut bénéficier qu’une fois par exercice. Un désistement libère immédiatement sa place.',
+  ]
 
   return (
     <div className={embedded ? '' : 'page'}>
@@ -50,17 +108,17 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
       {embedded ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-extrabold tracking-[-0.02em]">Quotas du centre familial</h2>
-            <p className="mt-0.5 text-[12px] text-muted">Répartition annuelle entre les structures</p>
+            <h2 className="text-xl font-extrabold tracking-[-0.02em]">{title}</h2>
+            <p className="mt-0.5 text-[12px] text-muted">{subtitle}</p>
           </div>
-          <span className="chip text-muted"><CalendarDays size={12} />Saison {season}</span>
+          <span className="chip text-muted"><CalendarDays size={12} />Exercice {season}</span>
         </div>
       ) : (
         <PageHeader
-          title="Quotas du centre familial"
+          title={title}
           icon={Gauge}
           actions={
-            <span className="chip text-muted"><CalendarDays size={12} />Saison {season}</span>
+            <span className="chip text-muted"><CalendarDays size={12} />Exercice {season}</span>
           }
         />
       )}
@@ -68,15 +126,15 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
       <section className="card mb-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <p className="eyebrow">Quota du centre familial · Saison {season}</p>
-            <p className="mt-1 text-[2rem] font-black leading-none tracking-tight">{total}</p>
-            <p className="mt-1 text-xs text-muted">places réparties sur 12 structures</p>
+            <p className="eyebrow">Quota annuel · Exercice {season}</p>
+            <p className="mt-1 text-[2rem] font-black leading-none tracking-tight">{annualTotal}</p>
+            <p className="mt-1 text-xs text-muted">{totalHint} · {list.length} sessions</p>
           </div>
           <dl className="grid grid-cols-3 gap-4 text-center sm:gap-7">
             {[
               ['Attribués', usedTotal, 'text-fg'],
               ['Disponibles', freeTotal, 'text-success'],
-              ['Occupation', `${pct}%`, 'text-accent'],
+              ['Occupation', `${annualPct}%`, 'text-accent'],
             ].map(([label, value, tone]) => (
               <div key={label}>
                 <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted">{label}</dt>
@@ -86,14 +144,32 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
           </dl>
         </div>
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface2">
-          <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${Math.min(100, pct)}%` }} />
+          <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${Math.min(100, annualPct)}%` }} />
         </div>
+        {selected && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[11.5px] text-muted">
+            <span className="chip text-muted">{selected.label}</span>
+            <span>{sessionUsed} / {sessionTotal} places attribuées</span>
+            <span className="h-1 w-1 rounded-full bg-muted/50" />
+            <span className={cn('font-bold', sessionPct >= 90 ? 'text-danger' : sessionPct >= 70 ? 'text-warning' : 'text-accent')}>{sessionPct}% d’occupation</span>
+          </div>
+        )}
       </section>
+
+      <SessionStrip
+        sessions={list}
+        benef={benef}
+        sessionQuotas={sessionQuotas}
+        value={sid}
+        onChange={setSid}
+        required
+      />
 
       <section className="card mb-4 p-4 sm:p-5">
         <h2 className="mb-4 flex items-center gap-2.5 text-[14px] font-extrabold">
           <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/15 text-accent"><ArrowLeftRight size={16} /></span>
           Transférer une place
+          {selected && <span className="chip ml-auto text-muted">{selected.label}</span>}
         </h2>
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_auto_1fr_120px_auto] lg:items-end">
           <div>
@@ -119,7 +195,7 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
           <button onClick={transfer} disabled={!!err} className="btn-primary">Transférer</button>
         </div>
         <p className="mt-3 text-[11.5px] text-muted">
-          Disponible dans {entName(t.from)} : <b className="text-fg">{free(t.from)}</b> place(s).
+          Disponible dans {entName(t.from)} pour la {selected?.label || 'session sélectionnée'} : <b className="text-fg">{free(t.from)}</b> place(s).
         </p>
         {err && (
           <p className="mt-3 rounded-full border border-danger/30 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger">{err}</p>
@@ -130,26 +206,26 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
           <div>
             <h2 className="text-[14px] font-extrabold">Répartition par structure</h2>
-            <p className="mt-0.5 text-[11.5px] text-muted">10 régions · Direction / Siège · CSOS (Syndicat)</p>
+            <p className="mt-0.5 text-[11.5px] text-muted">
+              {selected?.label} · 10 régions · Direction / Siège · CSOS (Syndicat)
+            </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <span className="chip text-muted">Total {total} places</span>
+            <span className="chip text-muted">Session {sessionTotal} places</span>
             <ExportButton
-              filename="quotas-centre-familial"
+              filename={filename}
               sheetName="Quotas"
-              module="Quotas"
+              module={module}
               columns={[
+                { label: 'Session', width: 12, align: 'center' },
                 { label: 'Structure', width: 26 },
-                { label: 'Quota', width: 10, align: 'center' },
+                { label: 'Quota session', width: 13, align: 'center' },
                 { label: 'Attribués', width: 12, align: 'center' },
                 { label: 'Disponibles', width: 13, align: 'center' },
                 { label: 'Occupation', width: 12, align: 'center' },
+                { label: 'Quota annuel', width: 13, align: 'center' },
               ]}
-              rows={ENTITIES.map((e) => {
-                const quota = quotas[e.id] || 0
-                const u = used(e.id)
-                return [e.name, quota, u, free(e.id), `${quota ? Math.round((u / quota) * 100) : 0}%`]
-              })}
+              rows={exportRows}
               onExported={onExport}
             />
           </div>
@@ -158,10 +234,10 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
           <table className="w-full table-fixed text-sm">
             <thead className="border-b border-line bg-surface2/60">
               <tr>
-                <th className="w-[34%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-5">Structure</th>
-                <th className="w-[14%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted">Quota</th>
-                <th className="hidden w-[14%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell">Attribués</th>
-                <th className="w-[20%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted">Disponibles</th>
+                <th className="w-[30%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-5">Structure</th>
+                <th className="w-[13%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted">Quota</th>
+                <th className="hidden w-[12%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell">Attribués</th>
+                <th className="w-[18%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted">Disponibles</th>
                 <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted lg:table-cell">Occupation</th>
               </tr>
             </thead>
@@ -169,11 +245,31 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
               <tr className="border-t border-line bg-surface2/40">
                 <td colSpan="5" className="px-5 py-2 text-[10px] font-black uppercase tracking-[0.16em] text-muted">Régions (10)</td>
               </tr>
-              {ENTITIES.slice(0, 10).map((e) => <QuotaRow key={e.id} e={e} quotas={quotas} used={used(e.id)} free={free(e.id)} onOpen={() => setSel(e)} />)}
+              {ENTITIES.slice(0, 10).map((e) => (
+                <QuotaRow
+                  key={e.id}
+                  e={e}
+                  quota={sessionMap[e.id] || 0}
+                  used={used(e.id)}
+                  free={free(e.id)}
+                  annual={quotas[e.id] || 0}
+                  onOpen={() => setSel(e)}
+                />
+              ))}
               <tr className="border-t border-line bg-surface2/40">
                 <td colSpan="5" className="px-5 py-2 text-[10px] font-black uppercase tracking-[0.16em] text-muted">Structures centrales</td>
               </tr>
-              {ENTITIES.slice(10).map((e) => <QuotaRow key={e.id} e={e} quotas={quotas} used={used(e.id)} free={free(e.id)} onOpen={() => setSel(e)} />)}
+              {ENTITIES.slice(10).map((e) => (
+                <QuotaRow
+                  key={e.id}
+                  e={e}
+                  quota={sessionMap[e.id] || 0}
+                  used={used(e.id)}
+                  free={free(e.id)}
+                  annual={quotas[e.id] || 0}
+                  onOpen={() => setSel(e)}
+                />
+              ))}
             </tbody>
           </table>
         </div>
@@ -186,9 +282,15 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
             Règles de gestion
           </h2>
           <ul className="space-y-3 text-[12.5px] leading-relaxed text-muted">
-            <li className="flex gap-2.5"><Info size={15} className="mt-0.5 shrink-0 text-accent" /><span>Le quota du centre familial est annuel : <b className="text-fg">200 places</b> réparties entre les 10 régions, la Direction et le CSOS.</span></li>
-            <li className="flex gap-2.5"><CalendarDays size={15} className="mt-0.5 shrink-0 text-accent" /><span>Les transferts maintiennent le total à 200 et se font uniquement depuis une structure disposant de places libres.</span></li>
-            <li className="flex gap-2.5"><UserCheck size={15} className="mt-0.5 shrink-0 text-accent" /><span>Un agent ne peut bénéficier du centre familial qu’une fois par saison. Un désistement libère immédiatement sa place.</span></li>
+            {ruleItems.map((rule, i) => {
+              const I = i === 0 ? Info : i === 1 ? CalendarDays : UserCheck
+              return (
+                <li key={i} className="flex gap-2.5">
+                  <I size={15} className="mt-0.5 shrink-0 text-accent" />
+                  <span>{rule}</span>
+                </li>
+              )
+            })}
           </ul>
         </section>
 
@@ -219,16 +321,20 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
         open={!!sel}
         onClose={() => setSel(null)}
         title={sel?.name}
-        subtitle={`Quota du centre familial · Saison ${season}`}
+        subtitle={`${title} · ${selected?.label || ''}`}
         icon={Gauge}
         width="max-w-md"
       >
         {sel && (
           <QuotaDetail
             e={sel}
-            quota={quotas[sel.id] || 0}
+            quota={sessionMap[sel.id] || 0}
             used={used(sel.id)}
             free={free(sel.id)}
+            annual={quotas[sel.id] || 0}
+            annualUsed={annualUsed(sel.id)}
+            annualFree={annualFree(sel.id)}
+            session={selected}
             season={season}
           />
         )}
@@ -237,21 +343,23 @@ export default function Quotas({ quotas, benef, activity = [], season = SEASON, 
   )
 }
 
-function QuotaDetail({ e, quota, used, free, season }) {
+function QuotaDetail({ e, quota, used, free, annual, annualUsed, annualFree, session, season }) {
   const pct = quota ? Math.round((used / quota) * 100) : 0
   const central = ENTITIES.findIndex((x) => x.id === e.id) >= 10
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className="chip text-muted">{central ? 'Structure centrale' : 'Région'}</span>
-        <span className="chip text-muted"><CalendarDays size={12} />Saison {season}</span>
+        <span className="chip text-muted"><CalendarDays size={12} />{session?.label} · Exercice {season}</span>
       </div>
       <div className="grid grid-cols-2 gap-3">
         {[
-          ['Quota annuel', `${quota} places`],
-          ['Attribués', `${used} place${used > 1 ? 's' : ''}`],
-          ['Disponibles', `${free} place${free > 1 ? 's' : ''}`],
-          ['Occupation', `${pct}%`],
+          ['Quota session', `${quota} places`],
+          ['Attribués session', `${used} place${used > 1 ? 's' : ''}`],
+          ['Disponibles session', `${free} place${free > 1 ? 's' : ''}`],
+          ['Occupation session', `${pct}%`],
+          ['Quota annuel', `${annual} places`],
+          ['Disponibles annuel', `${annualFree} place${annualFree > 1 ? 's' : ''}`],
         ].map(([k, v]) => (
           <div key={k} className="rounded-3xl border border-line bg-surface2/40 p-4">
             <p className="eyebrow">{k}</p>
@@ -261,7 +369,7 @@ function QuotaDetail({ e, quota, used, free, season }) {
       </div>
       <div className="mt-4 rounded-3xl border border-line bg-surface2/40 p-4">
         <div className="flex items-center justify-between gap-3 text-[12px]">
-          <span className="font-semibold">Occupation de la structure</span>
+          <span className="font-semibold">Occupation de la structure sur la session</span>
           <span className="font-bold text-muted">{used} / {quota}</span>
         </div>
         <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-surface2">
@@ -270,13 +378,13 @@ function QuotaDetail({ e, quota, used, free, season }) {
             style={{ width: `${Math.min(100, pct)}%` }}
           />
         </div>
+        <p className="mt-2 text-[11px] text-muted">Sur l’exercice : {annualUsed} / {annual} places attribuées.</p>
       </div>
     </>
   )
 }
 
-function QuotaRow({ e, quotas, used, free, onOpen }) {
-  const quota = quotas[e.id] || 0
+function QuotaRow({ e, quota, used, free, annual, onOpen }) {
   const pct = quota ? Math.min(100, Math.round((used / quota) * 100)) : 0
   const open = () => onOpen?.(e)
   return (
@@ -292,7 +400,10 @@ function QuotaRow({ e, quotas, used, free, onOpen }) {
       }}
       className="cursor-pointer border-t border-line align-middle transition-colors first:border-t-0 hover:bg-surface2/50 focus-visible:bg-surface2/60 focus-visible:outline-none"
     >
-      <td className="truncate px-4 py-3 pl-5 text-[13px] font-semibold">{e.name}</td>
+      <td className="px-4 py-3 pl-5">
+        <span className="block truncate text-[13px] font-semibold">{e.name}</span>
+        <span className="block text-[10.5px] text-muted">Annuel {annual} places</span>
+      </td>
       <td className="px-4 py-3 text-[13px] font-bold">{quota}</td>
       <td className="hidden px-4 py-3 text-[13px] text-muted sm:table-cell">{used}</td>
       <td className={cn('px-4 py-3 text-[13px] font-semibold', free === 0 ? 'text-danger' : 'text-success')}>{free}</td>

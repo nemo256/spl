@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  FolderOpen, History, LayoutDashboard, Plane, Settings, ShieldCheck, Tent, Trophy,
-} from 'lucide-react'
 import { BrandLogo } from './Logo'
+import { canPageAccess, NAV_GROUPS, PAGE_META } from '../lib/nav'
 import { cn } from '../lib/utils'
 
 function Group({ children }) {
@@ -21,14 +19,16 @@ function Sep({ expanded }) {
   )
 }
 
-function Link({ id, label, I, page, setPage, onClose, expanded }) {
-  const active = page === id
+function Link({ item, page, setPage, onClose, expanded }) {
+  const active = page === item.id
+  const I = item.icon
   return (
     <button
       type="button"
-      onClick={() => { setPage(id); onClose?.() }}
+      onClick={() => { setPage(item.id); onClose?.() }}
       className="block w-full text-left"
-      title={expanded ? undefined : label}
+      title={expanded ? undefined : item.label}
+      aria-current={active ? 'page' : undefined}
     >
       <span
         className={cn(
@@ -37,15 +37,15 @@ function Link({ id, label, I, page, setPage, onClose, expanded }) {
           active ? 'text-onaccent' : 'text-muted hover:bg-surface2 hover:text-fg',
         )}
       >
-        {active && <span className="absolute inset-0 rounded-full bg-accent" />}
-        <I size={19} strokeWidth={2.2} className="relative shrink-0" />
-        {expanded && <span className="relative flex-1 truncate">{label}</span>}
+        {active && <span className="absolute inset-0 animate-nav-pill rounded-full bg-accent" />}
+        <I size={19} strokeWidth={2.2} className={cn('relative shrink-0 transition-transform duration-200', active && 'scale-105')} />
+        {expanded && <span className="relative flex-1 truncate">{item.label}</span>}
       </span>
     </button>
   )
 }
 
-function Body({ page, setPage, access, onClose, expanded = true }) {
+function Body({ page, setPage, access, onClose, expanded = true, season }) {
   const navRef = useRef(null)
   const [fadeTop, setFadeTop] = useState(false)
   const [fadeBottom, setFadeBottom] = useState(false)
@@ -70,11 +70,9 @@ function Body({ page, setPage, access, onClose, expanded = true }) {
     }
   }, [updateFades, expanded])
 
-  const modules = [
-    { id: 'centre', label: 'Centre familial', icon: Tent, show: access.includes('centre') },
-    { id: 'omra', label: 'Omra', icon: Plane, show: access.includes('omra') },
-    { id: 'sport', label: 'Championnats', icon: Trophy, show: access.includes('sport') },
-  ].filter((n) => n.show)
+  const groups = NAV_GROUPS
+    .map((g) => ({ ...g, items: g.items.map((id) => PAGE_META[id]).filter((p) => p && canPageAccess(p.id, access)) }))
+    .filter((g) => g.items.length)
 
   return (
     <div className="flex h-full flex-col">
@@ -84,6 +82,7 @@ function Body({ page, setPage, access, onClose, expanded = true }) {
           <div className="min-w-0 leading-none">
             <p className="text-[9.5px] font-black uppercase tracking-[0.22em] text-muted">Département</p>
             <p className="mt-1 truncate text-[15px] font-black uppercase tracking-[0.06em] text-fg">Sport &amp; Loisirs</p>
+            <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.18em] text-accent">Exercice {season}</p>
           </div>
         )}
       </div>
@@ -100,36 +99,23 @@ function Body({ page, setPage, access, onClose, expanded = true }) {
           className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-6 pt-4"
         >
           <div className="my-auto w-full">
-            <Group>
-              <Link id="dashboard" label="Tableau de bord" I={LayoutDashboard} page={page} setPage={setPage} onClose={onClose} expanded={expanded} />
-              <Link id="mydossiers" label="Mes dossiers" I={FolderOpen} page={page} setPage={setPage} onClose={onClose} expanded={expanded} />
-            </Group>
-
-            {modules.length > 0 && (
-              <>
-                <Sep expanded={expanded} />
+            {groups.map((g, gi) => (
+              <div key={g.id}>
+                {gi > 0 && <Sep expanded={expanded} />}
                 <Group>
-                  {modules.map((n) => (
-                    <Link key={n.id} id={n.id} label={n.label} I={n.icon} page={page} setPage={setPage} onClose={onClose} expanded={expanded} />
+                  {g.items.map((item) => (
+                    <Link
+                      key={item.id}
+                      item={item}
+                      page={page}
+                      setPage={setPage}
+                      onClose={onClose}
+                      expanded={expanded}
+                    />
                   ))}
                 </Group>
-              </>
-            )}
-
-            <Sep expanded={expanded} />
-
-            <Group>
-              <Link id="journal" label="Journal d’activité" I={History} page={page} setPage={setPage} onClose={onClose} expanded={expanded} />
-            </Group>
-
-            <Sep expanded={expanded} />
-
-            <Group>
-              {access.includes('users') && (
-                <Link id="users" label="Utilisateurs" I={ShieldCheck} page={page} setPage={setPage} onClose={onClose} expanded={expanded} />
-              )}
-              <Link id="settings" label="Paramètres" I={Settings} page={page} setPage={setPage} onClose={onClose} expanded={expanded} />
-            </Group>
+              </div>
+            ))}
           </div>
         </nav>
 
@@ -152,7 +138,7 @@ function Body({ page, setPage, access, onClose, expanded = true }) {
   )
 }
 
-export default function Sidebar({ page, setPage, access, mobileOpen, onClose }) {
+export default function Sidebar({ page, setPage, access, mobileOpen, onClose, season }) {
   const [hovered, setHovered] = useState(false)
 
   return (
@@ -165,14 +151,14 @@ export default function Sidebar({ page, setPage, access, mobileOpen, onClose }) 
           hovered ? 'w-[248px]' : 'w-[76px]',
         )}
       >
-        <Body page={page} setPage={setPage} access={access} expanded={hovered} />
+        <Body page={page} setPage={setPage} access={access} expanded={hovered} season={season} />
       </aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-[70] lg:hidden">
           <div className="absolute inset-0 animate-fade bg-black/70 backdrop-blur-[2px]" onClick={onClose} />
           <aside className="absolute inset-y-2 left-2 w-[268px] max-w-[86vw] animate-slide-in overflow-hidden rounded-3xl border border-line bg-surface shadow-pop sm:inset-y-3 sm:left-3">
-            <Body page={page} setPage={setPage} access={access} onClose={onClose} />
+            <Body page={page} setPage={setPage} access={access} onClose={onClose} season={season} />
           </aside>
         </div>
       )}

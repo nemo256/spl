@@ -133,11 +133,17 @@ body {
 @keyframes j-pop { from { opacity: 0; transform: translateY(12px) scale(0.985) } to { opacity: 1; transform: none } }
 @keyframes j-rise { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
 @keyframes j-slide-in { from { opacity: 0.6; transform: translateX(-300px) } to { opacity: 1; transform: none } }
+@keyframes j-page-in { from { opacity: 0; transform: translateX(-10px) scale(0.96) } to { opacity: 1; transform: none } }
+@keyframes j-nav-pill { from { opacity: 0.55; transform: scaleX(0.72); transform-origin: left } to { opacity: 1; transform: none } }
+@keyframes j-bar { from { opacity: 0.4; transform: scaleY(0.04); transform-origin: bottom } to { opacity: 1; transform: none } }
 
 .animate-fade { animation: j-fade 0.16s ease-out both; }
 .animate-pop { animation: j-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .animate-rise { animation: j-rise 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .animate-slide-in { animation: j-slide-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-page-in { animation: j-page-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-nav-pill { animation: j-nav-pill 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-bar { animation: j-bar 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 .anim-fade { animation: j-fade 0.22s ease-out both; }
 .anim-rise { animation: j-rise 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
