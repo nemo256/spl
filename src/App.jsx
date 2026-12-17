@@ -1049,11 +1049,11 @@ export default function App() {
           onLogout={logout}
           onSearch={() => setSearchOpen(true)}
         />
-        <div className="relative min-h-0 flex-1">
+        <div className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-line bg-surface/70 p-2">
           <main
             ref={mainRef}
             onScroll={onMainScroll}
-            className="h-full min-h-0 overflow-y-auto rounded-3xl border border-line bg-surface/70"
+            className="h-full min-h-0 overflow-y-auto"
           >
             <div key={cur} className="animate-rise">
             {cur === 'dashboard' && (
@@ -1207,14 +1207,14 @@ export default function App() {
           <div
             aria-hidden
             className={cn(
-              'pointer-events-none absolute inset-x-0 top-0 z-20 h-14 rounded-t-3xl bg-gradient-to-b from-surface via-surface/70 to-transparent transition-opacity duration-200',
+              'pointer-events-none absolute left-2 right-4 top-2 z-20 h-8 rounded-t-2xl bg-gradient-to-b from-surface/70 via-surface/25 to-transparent transition-opacity duration-200',
               scrollFade.top ? 'opacity-100' : 'opacity-0',
             )}
           />
           <div
             aria-hidden
             className={cn(
-              'pointer-events-none absolute inset-x-0 bottom-0 z-20 h-16 rounded-b-3xl bg-gradient-to-t from-surface via-surface/70 to-transparent transition-opacity duration-200',
+              'pointer-events-none absolute bottom-2 left-2 right-4 z-20 h-10 rounded-b-2xl bg-gradient-to-t from-surface/70 via-surface/25 to-transparent transition-opacity duration-200',
               scrollFade.bottom ? 'opacity-100' : 'opacity-0',
             )}
           />
