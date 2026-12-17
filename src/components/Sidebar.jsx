@@ -82,7 +82,6 @@ function Body({ page, setPage, access, onClose, expanded = true, season }) {
           <div className="min-w-0 leading-none">
             <p className="text-[9.5px] font-black uppercase tracking-[0.22em] text-muted">Département</p>
             <p className="mt-1 truncate text-[15px] font-black uppercase tracking-[0.06em] text-fg">Sport &amp; Loisirs</p>
-            <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.18em] text-accent">Exercice {season}</p>
           </div>
         )}
       </div>

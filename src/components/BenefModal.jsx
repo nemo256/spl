@@ -73,7 +73,7 @@ export default function BenefModal({ b, kind = 'centre', onClose, onEdit, onPrin
           ['Quota imputé', `${entName(b.entity)} · ${session?.label || '—'}`],
           ['Unité', b.unite],
           [isCure ? 'Station' : 'Centre', c?.name],
-          ['Session', session ? `${session.label} · ${fr(session.from)} – ${fr(session.to)}` : '—'],
+          ['Session', session ? `${session.label} · du ${fr(session.from)} au ${fr(session.to)}` : '—'],
           [isCure ? 'Séjour de cure' : 'Séjour', `${fr(b.from)} – ${fr(b.to)}`],
           ['Matricule', b.mat || '—'],
           ['Exercice', seasonOf(b) || '—'],

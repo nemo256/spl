@@ -14,19 +14,18 @@ import Users from './pages/Users'
 import Journal from './pages/Journal'
 import Settings from './pages/Settings'
 import Help from './pages/Help'
-import ExercisesSessions from './pages/ExercisesSessions'
 import { printPEC } from './pec'
 import { useToast } from './store/AppContext'
 import {
-  CURE_CENTRES, ENTITIES, MEALS, PERMISSIONS, SEASON, accessOf, annualFromSessions,
+  ENTITIES, MEALS, PERMISSIONS, SEASON, accessOf, annualFromSessions,
   buildSessionQuotas, centre, cureCentre, entName, initialActivity, initialBenef, initialCentres,
-  initialCureQuotas, initialCureSessionQuotas, initialCures, initialExercises, initialOmra,
+  initialCureCentres, initialCureQuotas, initialCureSessionQuotas, initialCures, initialExercises, initialOmra,
   initialQuotas, initialRoles, initialSessionQuotas, initialSports, initialUsers,
-  permissionsFromRoles, sessionById, setRuntimeCentres, setRuntimeSessions,
+  permissionsFromRoles, sessionById, setRuntimeCentres, setRuntimeCureCentres, setRuntimeSessions,
 } from './data'
 import { canConfirm, seasonOf, usedByEntity, validateStay } from './lib/quota'
-import { isTyping, normalizeMembers, roleLabel, todayISO } from './lib/utils'
-import { PAGE_META } from './lib/nav'
+import { cn, isTyping, normalizeMembers, roleLabel, todayISO } from './lib/utils'
+import { NAV_KEY_ORDER, PAGE_META } from './lib/nav'
 
 const opt = (a) => a.map((x) => [x.id, x.name])
 const text = (k, label, type) => ({ k, label, type })
@@ -57,7 +56,6 @@ const frShort = (d) => (d ? d.split('-').reverse().join('/') : '')
 export default function App() {
   const [meId, setMeId] = useState(null)
   const [page, setPage] = useState('dashboard')
-  const [cfView, setCfView] = useState('dossiers')
   const [cureView, setCureView] = useState('dossiers')
   const [q, setQ] = useState('')
   const [form, setForm] = useState(null)
@@ -75,6 +73,7 @@ export default function App() {
     },
   }))
   const [centres, setCentres] = useState(initialCentres)
+  const [cureCentres, setCureCentres] = useState(initialCureCentres)
   const [activity, setActivity] = useState(initialActivity)
   const [omra, setOmra] = useState(initialOmra)
   const [sports, setSports] = useState(initialSports)
@@ -82,6 +81,8 @@ export default function App() {
   const [roleMap, setRoleMap] = useState(initialRoles)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [titleVisible, setTitleVisible] = useState(false)
+  const [scrollFade, setScrollFade] = useState({ top: false, bottom: false })
+  const [settingsTab, setSettingsTab] = useState({ tab: 'general', quotaKind: 'centre' })
   const actionsRef = useRef({})
   const mainRef = useRef(null)
   const toast = useToast()
@@ -89,6 +90,7 @@ export default function App() {
   const allSessions = useMemo(() => exercises.flatMap((e) => e.sessions), [exercises])
   setRuntimeSessions(allSessions)
   setRuntimeCentres(centres)
+  setRuntimeCureCentres(cureCentres)
 
   const activeExercise = exercises.find((e) => e.year === activeYear) || exercises[0]
   const season = activeExercise?.year ?? activeYear
@@ -131,6 +133,16 @@ export default function App() {
         setSearchOpen((open) => !open)
         return
       }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[0-9]$/.test(e.key) && me) {
+        const idx = e.key === '0' ? NAV_KEY_ORDER.length - 1 : Number(e.key) - 1
+        const target = NAV_KEY_ORDER[idx]
+        const meta = PAGE_META[target]
+        if (target && meta && canPage(target)) {
+          e.preventDefault()
+          navigate(target)
+        }
+        return
+      }
       if (e.key === 'Escape') {
         setMobileOpen(false)
         setSearchOpen(false)
@@ -150,33 +162,78 @@ export default function App() {
     return () => window.removeEventListener('keydown', h)
   }, [me])
 
+  useEffect(() => {
+    if (!meId) return undefined
+    const el = mainRef.current
+    if (!el) return undefined
+    const update = () => {
+      const fadeTop = el.scrollTop > 4
+      const fadeBottom = el.scrollTop + el.clientHeight < el.scrollHeight - 4
+      const showTitle = el.scrollTop > 28
+      setTitleVisible((old) => (old === showTitle ? old : showTitle))
+      setScrollFade((old) => (old.top === fadeTop && old.bottom === fadeBottom ? old : { top: fadeTop, bottom: fadeBottom }))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    window.addEventListener('resize', update)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [meId, page])
+
   if (!me) return <Login onLogin={login} />
 
   const can = (permission) => me.permissions.includes(permission)
   const canPage = (id) => PAGE_META[id] && (PAGE_META[id].access ? me.access.includes(PAGE_META[id].access) : true)
   const cur = canPage(page) ? page : 'dashboard'
 
+  const scrollFadeState = (el) => {
+    if (!el) return { top: false, bottom: false }
+    return {
+      top: el.scrollTop > 4,
+      bottom: el.scrollTop + el.clientHeight < el.scrollHeight - 4,
+    }
+  }
+
   const resetScroll = () => {
     setTitleVisible(false)
-    if (mainRef.current) mainRef.current.scrollTop = 0
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0
+      setScrollFade(scrollFadeState(mainRef.current))
+    }
+  }
+
+  const scrollToTopSmooth = () => {
+    mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const navigate = (id, options = {}) => {
     if (!canPage(id)) return
     setPage(id)
-    if (id === 'centre') {
-      setCfView(options.view === 'quotas' ? 'quotas' : options.view === 'centres' ? 'centres' : 'dossiers')
-    }
     if (id === 'cure') setCureView(options.view === 'quotas' ? 'quotas' : 'dossiers')
+    if (id === 'settings') {
+      setSettingsTab({ tab: options.tab || 'general', quotaKind: options.quotaKind || 'centre' })
+    }
     setQ(options.q ?? '')
     setMobileOpen(false)
     setTitleVisible(false)
-    if (mainRef.current) mainRef.current.scrollTop = 0
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0
+      setScrollFade(scrollFadeState(mainRef.current))
+    }
   }
 
   const onMainScroll = (e) => {
-    const next = e.currentTarget.scrollTop > 28
+    const el = e.currentTarget
+    const next = el.scrollTop > 28
     setTitleVisible((old) => (old === next ? old : next))
+    setScrollFade((old) => {
+      const nextFade = scrollFadeState(el)
+      return old.top === nextFade.top && old.bottom === nextFade.bottom ? old : nextFade
+    })
   }
 
   const logout = () => {
@@ -184,7 +241,6 @@ export default function App() {
     setMeId(null)
     setQ('')
     setPage('dashboard')
-    setCfView('dossiers')
     setCureView('dossiers')
     setForm(null)
     setSearchOpen(false)
@@ -396,7 +452,41 @@ export default function App() {
     return { ok: true }
   }
 
-  // ── Exercices & sessions ────────────────────────────────────────────────
+  // ── Stations de cure thermale ────────────────────────────────────────────
+  const saveCureCentre = (values, existingId = null) => {
+    const name = String(values.name || '').trim()
+    if (!name) return { error: 'Indiquez le nom de la station de cure.' }
+    const par = String(values.par || '').trim()
+    const site = String(values.site || '').trim() || [name, par].filter(Boolean).join(' / ')
+    const the = String(values.the || '').trim() || 'la cure'
+    if (existingId) {
+      const current = cureCentres.find((c) => c.id === existingId)
+      if (!current) return { error: 'Station de cure introuvable.' }
+      const row = { ...current, name, par, site, the }
+      setCureCentres((l) => l.map((c) => (c.id === existingId ? row : c)))
+      logEvent('update_cure_centre', 'Cure thermale', name, `Station modifiée · ${par || 'Localité non précisée'}.`)
+      toast(`La station ${name} a été mise à jour.`)
+      return { ok: true }
+    }
+    const row = { id: `cure-${Date.now()}`, name, par, site, the }
+    setCureCentres((l) => [...l, row])
+    logEvent('create_cure_centre', 'Cure thermale', name, `Station créée · ${par || 'Localité non précisée'}.`)
+    toast(`La station ${name} a été créée.`)
+    return { ok: true }
+  }
+
+  const deleteCureCentre = (id) => {
+    const current = cureCentres.find((c) => c.id === id)
+    if (!current) return { error: 'Station de cure introuvable.' }
+    const used = cures.filter((b) => b.centre === id).length
+    if (used > 0) return { error: `Impossible de supprimer cette station : ${used} dossier(s) y sont rattachés.` }
+    setCureCentres((l) => l.filter((c) => c.id !== id))
+    logEvent('delete_cure_centre', 'Cure thermale', current.name, `Station supprimée · ${current.par || current.site}.`)
+    toast(`La station ${current.name} a été supprimée.`)
+    return { ok: true }
+  }
+
+  // ── Exercices ────────────────────────────────────────────────
   const createExercise = (values) => {
     const year = Number(values.year)
     if (!Number.isInteger(year) || year < 2000 || year > 2100) {
@@ -441,12 +531,11 @@ export default function App() {
     const shouldOpen = values.activate !== false
     if (shouldOpen) {
       setActiveYear(year)
-      setCfView('dossiers')
-      setCureView('dossiers')
+        setCureView('dossiers')
       resetScroll()
     }
     logEvent(
-      'create_exercise', 'Exercices & sessions', `Exercice ${year}`,
+      'create_exercise', 'Exercices', `Exercice ${year}`,
       `Exercice créé · ${label} · ${newSessions.length} session(s)${shouldOpen ? ' · ouvert' : ''}.`,
     )
     toast(`L’exercice ${year} a été créé${shouldOpen ? ' et ouvert' : ''}.`)
@@ -481,7 +570,7 @@ export default function App() {
         : e
     )))
     logEvent(
-      'update_exercise', 'Exercices & sessions', `Exercice ${year}`,
+      'update_exercise', 'Exercices', `Exercice ${year}`,
       `Exercice modifié${year !== current.year ? ` · ${current.year} → ${year}` : ''} · ${label}.`,
     )
     toast(`L’exercice ${year} a été mis à jour.`)
@@ -502,7 +591,7 @@ export default function App() {
       delete next[current.year]
       return next
     })
-    logEvent('delete_exercise', 'Exercices & sessions', `Exercice ${current.year}`, `Exercice supprimé · ${current.label}.`)
+    logEvent('delete_exercise', 'Exercices', `Exercice ${current.year}`, `Exercice supprimé · ${current.label}.`)
     toast(`L’exercice ${current.year} a été supprimé.`)
     return { ok: true }
   }
@@ -512,10 +601,9 @@ export default function App() {
     if (!target) return { error: 'Exercice introuvable.' }
     if (target.year !== activeYear) {
       setActiveYear(target.year)
-      setCfView('dossiers')
-      setCureView('dossiers')
+        setCureView('dossiers')
       setQ('')
-      logEvent('activate_exercise', 'Exercices & sessions', target.label, `Exercice ${target.year} ouvert comme exercice actif.`)
+      logEvent('activate_exercise', 'Exercices', target.label, `Exercice ${target.year} ouvert comme exercice actif.`)
       toast(`Exercice ${target.year} ouvert.`)
     }
     resetScroll()
@@ -558,7 +646,7 @@ export default function App() {
       }
     })
     logEvent(
-      'create_session', 'Exercices & sessions', `${ex.label} · ${label}`,
+      'create_session', 'Exercices', `${ex.label} · ${label}`,
       `Session créée · du ${frShort(from)} au ${frShort(to)} · ${nextSessions.length} session(s).`,
     )
     toast(`La session « ${label} » a été créée.`)
@@ -597,7 +685,7 @@ export default function App() {
       setCures((l) => l.map(touch))
     }
     logEvent(
-      'update_session', 'Exercices & sessions', `${ex.label} · ${label}`,
+      'update_session', 'Exercices', `${ex.label} · ${label}`,
       `Session modifiée · du ${frShort(from)} au ${frShort(to)}${updatedRows ? ` · ${updatedRows} dossier(s) mis à jour` : ''}.`,
     )
     toast(`La session « ${label} » a été mise à jour.`)
@@ -628,7 +716,7 @@ export default function App() {
       }
     })
     logEvent(
-      'delete_session', 'Exercices & sessions', `${ex.label} · ${current.label}`,
+      'delete_session', 'Exercices', `${ex.label} · ${current.label}`,
       `Session supprimée · du ${frShort(current.from)} au ${frShort(current.to)} · quotas répartis sur ${nextSessions.length} session(s).`,
     )
     toast(`La session « ${current.label} » a été supprimée.`)
@@ -651,6 +739,25 @@ export default function App() {
     setOmra((l) => l.map((o) => (o.id === id ? row : o)))
     logEvent('update_omra', 'Omra', row.name, `Dossier modifié · départ le ${row.depart.split('-').reverse().join('/')} · statut ${row.status}.`)
     toast(`Le dossier Omra de ${row.name} a été mis à jour.`)
+    return { ok: true }
+  }
+
+  const updateOmraDeparture = (oldDepart, oldDuree, values) => {
+    const depart = String(values.depart || '')
+    const duree = String(values.duree || oldDuree || '10 jours')
+    if (!isISODate(depart)) return { error: 'Indiquez une date de départ valide.' }
+    const affected = omra.filter((o) => o.depart === oldDepart && (o.duree || '') === oldDuree)
+    if (!affected.length) return { error: 'Départ Omra introuvable.' }
+    setOmra((l) => l.map((o) => (
+      o.depart === oldDepart && (o.duree || '') === oldDuree
+        ? { ...o, depart, duree }
+        : o
+    )))
+    logEvent(
+      'update_omra_departure', 'Omra', `Départ du ${frShort(depart)}`,
+      `Départ modifié · ${affected.length} dossier(s) · ${frShort(oldDepart)} → ${frShort(depart)} · ${duree}.`,
+    )
+    toast(`Le départ du ${frShort(depart)} a été mis à jour.`)
     return { ok: true }
   }
 
@@ -810,7 +917,7 @@ export default function App() {
       ? (Number(row?.season) || allSessions.find((s) => s.id === row?.session)?.season || season)
       : season
     const listSessions = sessionsForYear(year)
-    const centresList = kind === 'cure' ? CURE_CENTRES : centres
+    const centresList = kind === 'cure' ? cureCentres : centres
     const centreKey = kind === 'cure' ? 'Station de cure' : 'Centre familial'
     const listSessionOptions = listSessions.map((s) => [s.id, `${s.label} · ${frShort(s.from)} – ${frShort(s.to)}`])
     return [
@@ -936,17 +1043,19 @@ export default function App() {
           q={q}
           setQ={setQ}
           titleVisible={titleVisible}
+          onTitleClick={scrollToTopSmooth}
           onMenu={() => setMobileOpen(true)}
           onSettings={() => navigate('settings')}
           onLogout={logout}
           onSearch={() => setSearchOpen(true)}
         />
-        <main
-          ref={mainRef}
-          onScroll={onMainScroll}
-          className="min-h-0 flex-1 overflow-y-auto rounded-3xl border border-line bg-surface/70"
-        >
-          <div key={cur} className="animate-rise">
+        <div className="relative min-h-0 flex-1">
+          <main
+            ref={mainRef}
+            onScroll={onMainScroll}
+            className="h-full min-h-0 overflow-y-auto rounded-3xl border border-line bg-surface/70"
+          >
+            <div key={cur} className="animate-rise">
             {cur === 'dashboard' && (
               <Dashboard
                 me={me}
@@ -960,8 +1069,10 @@ export default function App() {
                 sessions={sessions}
                 omra={omra}
                 sports={sports}
+                cureCentres={cureCentres}
                 activity={activity}
                 onNavigate={navigate}
+                onExport={logExported}
               />
             )}
             {cur === 'mydossiers' && (
@@ -996,16 +1107,12 @@ export default function App() {
                 canManage={can('centre.manage')}
                 canPrint={can('centre.print')}
                 canQuota={can('centre.quota')}
-                view={cfView}
-                onViewChange={setCfView}
                 onCreate={can('centre.create') ? () => openCreate('centre') : undefined}
                 onEdit={can('centre.manage') ? openEditCentre : undefined}
                 onConfirm={confirmBenef}
                 onDesist={desistBenef}
                 onPrint={can('centre.print') ? printBenef : undefined}
                 onTransfer={can('centre.quota') ? (transfer) => transferQuota('centre', transfer) : undefined}
-                onSaveCentre={can('centre.manage') ? saveCentre : undefined}
-                onDeleteCentre={can('centre.manage') ? deleteCentre : undefined}
                 onExport={logExported}
               />
             )}
@@ -1016,6 +1123,7 @@ export default function App() {
                 sessionQuotas={cureSessionQuotas}
                 activity={activity}
                 season={season}
+                cureCentres={cureCentres}
                 q={q}
                 canCreate={can('cure.create')}
                 canManage={can('cure.manage')}
@@ -1040,24 +1148,6 @@ export default function App() {
               />
             )}
             {cur === 'sport' && <Sport />}
-            {cur === 'exercises' && (
-              <ExercisesSessions
-                exercises={exercises}
-                activeYear={season}
-                benef={benef}
-                cures={cures}
-                sessionQuotas={sessionQuotas}
-                cureSessionQuotas={cureSessionQuotas}
-                canManage={can('exercises.manage')}
-                onCreateExercise={createExercise}
-                onUpdateExercise={updateExercise}
-                onDeleteExercise={deleteExercise}
-                onActivateExercise={activateExercise}
-                onCreateSession={createSession}
-                onUpdateSession={updateSession}
-                onDeleteSession={deleteSession}
-              />
-            )}
             {cur === 'users' && (
               <Users
                 users={users}
@@ -1072,10 +1162,63 @@ export default function App() {
               />
             )}
             {cur === 'journal' && <Journal activity={activity} q={q} setQ={setQ} roles={roleMap} users={users} onExport={logExported} />}
-            {cur === 'aide' && <Help season={season} sessions={sessions} onNavigate={navigate} />}
-            {cur === 'settings' && <Settings me={me} roles={roleMap} />}
-          </div>
-        </main>
+            {cur === 'aide' && <Help access={me.access} onNavigate={navigate} />}
+            {cur === 'settings' && (
+              <Settings
+                me={me}
+                roles={roleMap}
+                tabRequest={settingsTab}
+                centres={centres}
+                benef={benef}
+                canManageCentres={can('centre.manage')}
+                onSaveCentre={can('centre.manage') ? saveCentre : undefined}
+                onDeleteCentre={can('centre.manage') ? deleteCentre : undefined}
+                cureCentres={cureCentres}
+                cures={cures}
+                canManageCureCentres={can('cure.manage')}
+                onSaveCureCentre={can('cure.manage') ? saveCureCentre : undefined}
+                onDeleteCureCentre={can('cure.manage') ? deleteCureCentre : undefined}
+                omra={omra}
+                canManageOmra={can('omra.manage')}
+                onUpdateOmraDeparture={can('omra.manage') ? updateOmraDeparture : undefined}
+                exercises={exercises}
+                activeYear={season}
+                sessions={sessions}
+                quotas={quotas}
+                cureQuotas={cureQuotas}
+                sessionQuotas={sessionQuotas}
+                cureSessionQuotas={cureSessionQuotas}
+                activity={activity}
+                onTransferCentreQuota={can('centre.quota') ? (transfer) => transferQuota('centre', transfer) : undefined}
+                onTransferCureQuota={can('cure.quota') ? (transfer) => transferQuota('cure', transfer) : undefined}
+                onExport={logExported}
+                canManageExercises={can('exercises.manage')}
+                onCreateExercise={createExercise}
+                onUpdateExercise={updateExercise}
+                onDeleteExercise={deleteExercise}
+                onActivateExercise={activateExercise}
+                onCreateSession={createSession}
+                onUpdateSession={updateSession}
+                onDeleteSession={deleteSession}
+              />
+            )}
+            </div>
+          </main>
+          <div
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-0 z-20 h-14 rounded-t-3xl bg-gradient-to-b from-surface via-surface/70 to-transparent transition-opacity duration-200',
+              scrollFade.top ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+          <div
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute inset-x-0 bottom-0 z-20 h-16 rounded-b-3xl bg-gradient-to-t from-surface via-surface/70 to-transparent transition-opacity duration-200',
+              scrollFade.bottom ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        </div>
       </div>
 
       {form && <FormModal form={form} onClose={() => setForm(null)} />}

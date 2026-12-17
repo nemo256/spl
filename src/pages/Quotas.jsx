@@ -7,7 +7,7 @@ import {
   freeByEntity, sessionQuotaTotal, totalUsed, usedByEntity, usedInSession,
 } from '../lib/quota'
 import { timeAgo } from '../lib/activity'
-import { PageHeader, Modal, Select } from '../components/ui'
+import { PageHeader, Modal, Select, SortTh } from '../components/ui'
 import SessionStrip from '../components/SessionStrip'
 import ExportButton from '../components/ExportButton'
 import { cn, todayISO } from '../lib/utils'
@@ -36,6 +36,7 @@ export default function Quotas({
   const [sid, setSid] = useState(() => defaultSession(list)?.id || '')
   const [t, setT] = useState({ from: 'r1', to: 'siege', n: 1 })
   const [sel, setSel] = useState(null)
+  const [sort, setSort] = useState({ key: 'name', dir: 'asc' })
 
   useEffect(() => {
     if (list.length && !list.some((s) => s.id === sid)) setSid(defaultSession(list)?.id || list[0].id)
@@ -55,6 +56,27 @@ export default function Quotas({
   const free = (id) => freeByEntity(benef, sessionMap, id, season, sid)
   const annualUsed = (id) => usedByEntity(benef, id, season)
   const annualFree = (id) => Math.max(0, (quotas[id] || 0) - annualUsed(id))
+
+  const sortVal = (e, k) => {
+    switch (k) {
+      case 'name': return e.name || ''
+      case 'quota': return sessionMap[e.id] || 0
+      case 'used': return used(e.id)
+      case 'free': return free(e.id)
+      case 'pct': {
+        const q = sessionMap[e.id] || 0
+        return q ? Math.round((used(e.id) / q) * 100) : 0
+      }
+      default: return ''
+    }
+  }
+  const sortedEntities = (items) => [...items].sort((a, b) => {
+    const dir = sort.dir === 'asc' ? 1 : -1
+    const va = sortVal(a, sort.key)
+    const vb = sortVal(b, sort.key)
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir
+    return String(va).localeCompare(String(vb), 'fr', { numeric: true }) * dir
+  })
 
   const n = Number(t.n) || 0
   const err = typeof onTransfer !== 'function'
@@ -234,18 +256,18 @@ export default function Quotas({
           <table className="w-full table-fixed text-sm">
             <thead className="border-b border-line bg-surface2/60">
               <tr>
-                <th className="w-[30%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-5">Structure</th>
-                <th className="w-[13%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted">Quota</th>
-                <th className="hidden w-[12%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell">Attribués</th>
-                <th className="w-[18%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted">Disponibles</th>
-                <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted lg:table-cell">Occupation</th>
+                <SortTh label="Structure" k="name" sort={sort} setSort={setSort} className="w-[46%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-5 sm:w-[34%] lg:w-[30%]" />
+                <SortTh label="Quota" k="quota" sort={sort} setSort={setSort} className="w-[16%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:w-[14%] lg:w-[13%]" />
+                <SortTh label="Attribués" k="used" sort={sort} setSort={setSort} className="hidden w-[12%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell sm:w-[14%] lg:w-[12%]" />
+                <SortTh label="Disponibles" k="free" sort={sort} setSort={setSort} className="w-[38%] px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:w-[38%] lg:w-[18%]" />
+                <SortTh label="Occupation" k="pct" sort={sort} setSort={setSort} className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted lg:table-cell lg:w-[27%]" />
               </tr>
             </thead>
             <tbody>
               <tr className="border-t border-line bg-surface2/40">
                 <td colSpan="5" className="px-5 py-2 text-[10px] font-black uppercase tracking-[0.16em] text-muted">Régions (10)</td>
               </tr>
-              {ENTITIES.slice(0, 10).map((e) => (
+              {sortedEntities(ENTITIES.slice(0, 10)).map((e) => (
                 <QuotaRow
                   key={e.id}
                   e={e}
@@ -259,7 +281,7 @@ export default function Quotas({
               <tr className="border-t border-line bg-surface2/40">
                 <td colSpan="5" className="px-5 py-2 text-[10px] font-black uppercase tracking-[0.16em] text-muted">Structures centrales</td>
               </tr>
-              {ENTITIES.slice(10).map((e) => (
+              {sortedEntities(ENTITIES.slice(10)).map((e) => (
                 <QuotaRow
                   key={e.id}
                   e={e}

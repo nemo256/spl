@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import {
-  Ban, CheckCircle2, FolderOpen, Gauge, Pencil, Plus, RotateCcw, SearchX,
+  Ban, CalendarDays, CheckCircle2, FolderOpen, Gauge, Plus, RotateCcw, SearchX,
   SlidersHorizontal, Waves, X,
 } from 'lucide-react'
-import { CURE_CENTRES, ENTITIES, SEASON, cureCentre, entName, sessionById, sessionsOfSeason } from '../data'
+import { ENTITIES, SEASON, allCureCentres, cureCentre, entName, sessionById, sessionsOfSeason } from '../data'
 import { seasonOf } from '../lib/quota'
-import { Badge, ConfirmDialog, PageHeader, Select } from '../components/ui'
-import SessionStrip from '../components/SessionStrip'
+import { Badge, ConfirmDialog, PageHeader, Select, SortTh } from '../components/ui'
 import ExportButton from '../components/ExportButton'
 import BenefModal from '../components/BenefModal'
 import Quotas from './Quotas'
@@ -21,13 +20,14 @@ const membersLabel = (b) => normalizeMembers(b.members)
 
 export default function CureThermale({
   cures, quotas, sessionQuotas, activity = [], q, canCreate, canManage, canQuota,
-  view = 'dossiers', onViewChange, season = SEASON,
+  view = 'dossiers', onViewChange, season = SEASON, cureCentres = [],
   onCreate, onEdit, onConfirm, onDesist, onTransfer, onExport,
 }) {
   const [f, setF] = useState(EMPTY)
   const [showF, setShowF] = useState(false)
   const [sel, setSel] = useState(null)
   const [confirm, setConfirm] = useState(null)
+  const [sort, setSort] = useState({ key: 'session', dir: 'asc' })
 
   useEffect(() => {
     setF(EMPTY)
@@ -37,6 +37,7 @@ export default function CureThermale({
   }, [season])
 
   const sessions = sessionsOfSeason(season)
+  const stations = cureCentres.length ? cureCentres : allCureCentres()
   const seasonCures = cures.filter((b) => seasonOf(b) === season)
   const size = (b) => (b.members?.length || 0) + 1
   const activeView = canQuota && view === 'quotas' ? 'quotas' : 'dossiers'
@@ -53,7 +54,27 @@ export default function CureThermale({
       (!f.size || size(b) === +f.size) &&
       (!f.session || b.session === f.session)
     )
-  }).sort((a, b) => (sessionById(a.session)?.no || 0) - (sessionById(b.session)?.no || 0) || a.name.localeCompare(b.name))
+  })
+
+  const sortVal = (b, k) => {
+    switch (k) {
+      case 'name': return b.name || ''
+      case 'session': return sessionById(b.session)?.no || 0
+      case 'entity': return entName(b.entity) || ''
+      case 'centre': return cureCentre(b.centre)?.name || ''
+      case 'from': return b.from || ''
+      case 'size': return size(b)
+      case 'status': return b.status || ''
+      default: return ''
+    }
+  }
+  const sortedRows = [...rows].sort((a, b) => {
+    const dir = sort.dir === 'asc' ? 1 : -1
+    const va = sortVal(a, sort.key)
+    const vb = sortVal(b, sort.key)
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir
+    return String(va).localeCompare(String(vb), 'fr', { numeric: true }) * dir
+  })
 
   const activeFilters = Object.values(f).filter(Boolean).length
   const current = sel ? cures.find((x) => x.id === sel.id) || sel : null
@@ -177,45 +198,85 @@ export default function CureThermale({
         />
       ) : (
         <>
-          <SessionStrip
-            sessions={sessions}
-            benef={seasonCures}
-            sessionQuotas={sessionQuotas}
-            value={f.session}
-            onChange={(session) => setF((old) => ({ ...old, session }))}
-          />
-
           {showF && (
-            <section className="card mb-4 grid grid-cols-1 animate-rise gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-4">
-              <div>
-                <label className="label">Structure</label>
-                <Select value={f.entity} onChange={(x) => setF({ ...f, entity: x })} options={ENTITIES} placeholder="Toutes les structures" />
+            <section className="card mb-4 animate-rise p-3 sm:p-4">
+              <div className="mb-4">
+                <p className="eyebrow mb-2 flex items-center gap-1.5">
+                  <CalendarDays size={12} className="text-info" />Session
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => setF((old) => ({ ...old, session: '' }))}
+                    aria-pressed={!f.session}
+                    className={cn(
+                      'flex min-h-[58px] items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors',
+                      !f.session ? 'border-info/60 bg-info/10' : 'border-line bg-surface2/40 hover:border-muted/40',
+                    )}
+                  >
+                    <span className={cn(
+                      'grid h-9 w-9 shrink-0 place-items-center rounded-full',
+                      !f.session ? 'bg-info text-white' : 'bg-surface2 text-muted',
+                    )}>
+                      <CalendarDays size={15} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-extrabold">Toutes les sessions</span>
+                      <span className="block truncate text-[11px] text-muted">{seasonCures.length} dossier{seasonCures.length > 1 ? 's' : ''}</span>
+                    </span>
+                  </button>
+                  {sessions.map((s) => {
+                    const active = f.session === s.id
+                    const used = seasonCures.filter((b) => b.session === s.id && (f.status === 'Désisté' || b.status !== 'Désisté')).length
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setF((old) => ({ ...old, session: active ? '' : s.id }))}
+                        aria-pressed={active}
+                        className={cn(
+                          'flex min-h-[58px] items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors',
+                          active ? 'border-info/60 bg-info/10' : 'border-line bg-surface2/40 hover:border-muted/40',
+                        )}
+                      >
+                        <span className={cn(
+                          'grid h-9 w-9 shrink-0 place-items-center rounded-full text-[11px] font-black',
+                          active ? 'bg-info text-white' : 'bg-surface2 text-muted',
+                        )}>
+                          {s.no || '·'}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[12.5px] font-extrabold">{s.label}</span>
+                          <span className="block truncate text-[11px] text-muted">du {fr(s.from)} au {fr(s.to)}</span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-bold text-muted">{used}</span>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-              <div>
-                <label className="label">Station</label>
-                <Select value={f.centre} onChange={(x) => setF({ ...f, centre: x })} options={CURE_CENTRES} placeholder="Toutes les stations" />
-              </div>
-              <div>
-                <label className="label">Session</label>
-                <Select
-                  value={f.session}
-                  onChange={(x) => setF({ ...f, session: x })}
-                  options={sessions.map((s) => [s.id, `${s.label} · ${fr(s.from)} – ${fr(s.to)}`])}
-                  placeholder="Toutes les sessions"
-                />
-              </div>
-              <div>
-                <label className="label">Statut</label>
-                <Select value={f.status} onChange={(x) => setF({ ...f, status: x })} options={STATUS} placeholder="Tous les statuts" />
-              </div>
-              <div>
-                <label className="label">Taille de famille</label>
-                <Select value={f.size} onChange={(x) => setF({ ...f, size: x })} options={sizes.map((n) => [String(n), `${n} pers.`])} placeholder="Toutes les tailles" />
-              </div>
-              <div className="flex items-end">
-                <button className="btn-ghost" onClick={reset} disabled={!activeFilters}>
-                  <RotateCcw size={14} />Réinitialiser
-                </button>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="label">Structure</label>
+                  <Select value={f.entity} onChange={(x) => setF({ ...f, entity: x })} options={ENTITIES} placeholder="Toutes les structures" />
+                </div>
+                <div>
+                  <label className="label">Station</label>
+                  <Select value={f.centre} onChange={(x) => setF({ ...f, centre: x })} options={stations} placeholder="Toutes les stations" />
+                </div>
+                <div>
+                  <label className="label">Statut</label>
+                  <Select value={f.status} onChange={(x) => setF({ ...f, status: x })} options={STATUS} placeholder="Tous les statuts" />
+                </div>
+                <div>
+                  <label className="label">Taille de famille</label>
+                  <Select value={f.size} onChange={(x) => setF({ ...f, size: x })} options={sizes.map((n) => [String(n), `${n} pers.`])} placeholder="Toutes les tailles" />
+                </div>
+                <div className="flex items-end">
+                  <button className="btn-ghost" onClick={reset} disabled={!activeFilters}>
+                    <RotateCcw size={14} />Réinitialiser
+                  </button>
+                </div>
               </div>
             </section>
           )}
@@ -224,18 +285,17 @@ export default function CureThermale({
             <table className="w-full table-fixed text-sm">
               <thead className="border-b border-line bg-surface2/60">
                 <tr>
-                  <th className="w-[45%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-4 sm:px-4 sm:first:pl-5 md:w-[30%] lg:w-[24%] xl:w-[21%]">Bénéficiaire</th>
-                  <th className="w-[19%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:px-4 md:w-[14%] lg:w-[12%] xl:w-[10%]">Session</th>
-                  <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted md:table-cell md:w-[22%] lg:w-[16%] xl:w-[13%]">Structure</th>
-                  <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted lg:table-cell lg:w-[18%] xl:w-[15%]">Station</th>
-                  <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted xl:table-cell xl:w-[17%]">Séjour</th>
-                  <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted xl:table-cell xl:w-[7%]">Famille</th>
-                  <th className="hidden w-[20%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell sm:px-4 md:w-[16%] lg:w-[14%] xl:w-[12%]">Statut</th>
-                  <th className="w-[36%] px-3 py-3 text-right text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:w-[10%] sm:px-4"> </th>
+                  <SortTh label="Bénéficiaire" k="name" sort={sort} setSort={setSort} className="w-[52%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-4 sm:w-[38%] sm:px-4 sm:first:pl-5 md:w-[28%] lg:w-[24%] xl:w-[20%]" />
+                  <SortTh label="Session" k="session" sort={sort} setSort={setSort} className="w-[48%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:w-[27%] sm:px-4 md:w-[21%] lg:w-[17%] xl:w-[16%]" />
+                  <SortTh label="Structure" k="entity" sort={sort} setSort={setSort} className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted md:table-cell md:w-[18%] lg:w-[16%] xl:w-[12%]" />
+                  <SortTh label="Station" k="centre" sort={sort} setSort={setSort} className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted lg:table-cell lg:w-[19%] xl:w-[14%]" />
+                  <SortTh label="Séjour" k="from" sort={sort} setSort={setSort} className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted xl:table-cell xl:w-[17%]" />
+                  <SortTh label="Famille" k="size" sort={sort} setSort={setSort} className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted xl:table-cell xl:w-[10%]" />
+                  <SortTh label="Statut" k="status" sort={sort} setSort={setSort} className="hidden px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell sm:w-[35%] sm:px-4 md:w-[33%] lg:w-[24%] xl:w-[11%]" />
                 </tr>
               </thead>
               <tbody>
-                {rows.map((b) => {
+                {sortedRows.map((b) => {
                   const s = sessionById(b.session)
                   return (
                     <tr
@@ -271,7 +331,9 @@ export default function CureThermale({
                       </td>
                       <td className="px-3 py-3.5 sm:px-4">
                         <span className="block text-[12.5px] font-bold">{s?.label || '—'}</span>
-                        <span className="mt-0.5 block truncate text-[10.5px] text-muted">{fr(b.from)} – {fr(b.to)}</span>
+                        <span className="mt-0.5 block text-[10.5px] leading-snug text-muted">
+                          du {fr(s?.from || b.from)} au {fr(s?.to || b.to)}
+                        </span>
                       </td>
                       <td className="hidden truncate px-4 py-3.5 text-[13px] text-muted md:table-cell">{entName(b.entity)}</td>
                       <td className="hidden px-4 py-3.5 lg:table-cell">
@@ -281,25 +343,12 @@ export default function CureThermale({
                       <td className="hidden truncate px-4 py-3.5 text-[13px] text-muted xl:table-cell">{fr(b.from)} – {fr(b.to)}</td>
                       <td className="hidden px-4 py-3.5 text-[13px] xl:table-cell">{size(b)} pers.</td>
                       <td className="hidden px-3 py-3.5 sm:table-cell sm:px-4"><Badge s={b.status} /></td>
-                      <td className="px-3 py-3.5 text-right sm:px-4">
-                        {onEdit && (
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); onEdit(b) }}
-                            className="icon-btn h-8 w-8 border border-line bg-surface hover:!border-info/50 hover:!text-info"
-                            aria-label={`Modifier ${b.name}`}
-                            title="Modifier"
-                          >
-                            <Pencil size={14} />
-                          </button>
-                        )}
-                      </td>
                     </tr>
                   )
                 })}
                 {!rows.length && (
                   <tr>
-                    <td colSpan="8" className="px-5 py-14 text-center">
+                    <td colSpan="7" className="px-5 py-14 text-center">
                       <SearchX size={24} className="mx-auto mb-2 text-muted/60" />
                       <p className="text-sm font-semibold">Aucun dossier de cure</p>
                       <p className="mt-1 text-xs text-muted">Aucun dossier ne correspond aux filtres sélectionnés.</p>

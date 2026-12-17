@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AlertTriangle, Archive, Ban, CalendarClock, Check, ChevronDown, Hourglass, Loader2,
-  Sparkles, X,
+  AlertTriangle, Archive, ArrowDown, ArrowUp, Ban, CalendarClock, Check, ChevronDown,
+  ChevronsUpDown, Hourglass, Loader2, Sparkles, X,
 } from 'lucide-react'
 import { cn, fr, initials } from '../lib/utils'
 
@@ -90,24 +90,49 @@ export function CountUp({ value = 0, duration = 0.55 }) {
 
 export function PageHeader({ title, icon: I, actions, children }) {
   return (
-    <header className="mb-5 flex flex-col gap-4 sm:mb-7 lg:flex-row lg:items-center lg:justify-between">
-      <div className="min-w-0">
-        <h1 className="title-xl flex items-center gap-3">
-          {I && (
-            <span className="grid h-12 w-12 shrink-0 animate-pop place-items-center rounded-full border border-line bg-gradient-to-br from-accent/15 via-surface2 to-surface2 text-accent sm:h-14 sm:w-14">
-              <I size={24} />
-            </span>
-          )}
-          <span className="min-w-0">{title}</span>
-        </h1>
+    <header className="mb-5 flex flex-wrap items-center gap-2 sm:mb-6">
+      <div className="flex h-10 min-w-0 items-center gap-1.5 rounded-full border border-line bg-surface pl-1 pr-3.5 shadow-sm">
+        {I && (
+          <span className="grid h-8 w-8 shrink-0 animate-pop place-items-center rounded-full bg-accent/12 text-accent">
+            <I size={16} />
+          </span>
+        )}
+        <h1 className="truncate text-[15px] font-extrabold tracking-[-0.01em] sm:text-[16px]">{title}</h1>
         {children}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
   )
 }
 
 export const Head = PageHeader
+
+export function SortTh({ label, k, sort, setSort, className = '' }) {
+  const on = sort?.key === k
+  return (
+    <th
+      className={className}
+      aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => setSort((s) => ({ key: k, dir: s.key === k && s.dir === 'asc' ? 'desc' : 'asc' }))}
+        className={cn(
+          'inline-flex max-w-full items-center gap-1 text-left uppercase tracking-[0.1em] transition-colors hover:text-fg',
+          on && 'text-fg',
+        )}
+        title={`Trier par ${label}`}
+      >
+        <span className="truncate">{label}</span>
+        {on
+          ? (sort.dir === 'asc'
+            ? <ArrowUp size={11} className="shrink-0 text-accent" />
+            : <ArrowDown size={11} className="shrink-0 text-accent" />)
+          : <ChevronsUpDown size={11} className="shrink-0 opacity-40" />}
+      </button>
+    </th>
+  )
+}
 
 export function Modal({ open, onClose, title, subtitle, icon: I, tone = 'accent', children, footer, width = 'max-w-3xl', z = 'z-[90]' }) {
   useEffect(() => {

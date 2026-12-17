@@ -58,7 +58,7 @@ export function ThemeSwitch({ className = '' }) {
 }
 
 export default function Topbar({
-  pageMeta, user, roles, q, setQ, onMenu, onSettings, onLogout, onSearch, titleVisible = false,
+  pageMeta, user, roles, q, setQ, onMenu, onSettings, onLogout, onSearch, onTitleClick, titleVisible = false,
 }) {
   const [dateOpen, setDateOpen] = useState(false)
   const PageIcon = pageMeta?.icon
@@ -78,19 +78,23 @@ export default function Topbar({
       </div>
 
       {pageMeta && (
-        <div
+        <button
+          type="button"
           key={pageMeta.id}
           aria-hidden={!titleVisible}
+          tabIndex={titleVisible ? 0 : -1}
+          onClick={onTitleClick}
+          title={titleVisible ? 'Revenir en haut de la page' : undefined}
           className={cn(
-            'flex h-10 min-w-0 shrink-0 items-center gap-2 overflow-hidden rounded-full border bg-surface2/60 text-[13px] font-extrabold tracking-[-0.01em] transition-all duration-300 ease-out',
+            'flex h-10 min-w-0 shrink-0 items-center gap-1.5 overflow-hidden rounded-full border bg-surface2/60 text-[13.5px] font-extrabold tracking-[-0.01em] transition-all duration-300 ease-out',
             titleVisible
-              ? 'max-w-[150px] translate-y-0 border-line px-3 opacity-100 sm:max-w-[220px] sm:px-3.5 lg:max-w-[240px] z-50'
-              : 'pointer-events-none max-w-0 translate-y-2 border-transparent px-0 opacity-0 z-50',
+              ? 'z-50 max-w-[150px] translate-y-0 cursor-pointer border-line px-2.5 opacity-100 hover:border-accent/50 hover:bg-surface2 hover:text-accent sm:max-w-[220px] sm:px-3 lg:max-w-[240px]'
+              : 'pointer-events-none z-50 max-w-0 translate-y-2 border-transparent px-0 opacity-0',
           )}
         >
-          {PageIcon && <PageIcon size={17} className="shrink-0 text-accent" />}
+          {PageIcon && <PageIcon size={16} className="shrink-0 text-accent" />}
           <span className="truncate">{pageMeta.label}</span>
-        </div>
+        </button>
       )}
 
       <button
@@ -120,17 +124,13 @@ export default function Topbar({
             }}
             className={cn(
               'grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted hover:bg-surface hover:text-fg',
-              titleVisible && 'hidden sm:grid',
             )}
             aria-label="Effacer la recherche"
           >
             <X size={14} />
           </span>
         )}
-        <kbd className={cn(
-          'hidden h-6 shrink-0 items-center rounded-full border border-line bg-surface px-1.5 text-[10px] font-bold',
-          titleVisible ? 'xl:inline-flex' : 'lg:inline-flex',
-        )}>Ctrl K</kbd>
+        <kbd className="inline-flex h-6 shrink-0 items-center rounded-full border border-line bg-surface px-1.5 text-[10px] font-bold">Ctrl K</kbd>
       </button>
 
       <div className="ml-auto flex min-w-0 items-center gap-2">

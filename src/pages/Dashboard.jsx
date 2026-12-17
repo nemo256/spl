@@ -2,13 +2,14 @@ import { useState } from 'react'
 import {
   ArrowUpRight, CalendarDays, Clock, Gauge, History, Home, Plane, Users, Waves,
 } from 'lucide-react'
-import { CURE_CENTRES, ENTITIES, SEASON, centre, cureCentre, sessionsOfSeason } from '../data'
+import { ENTITIES, SEASON, allCureCentres, centre, cureCentre, sessionsOfSeason } from '../data'
 import {
   quotaSummary, seasonOf, sessionQuotaTotal, usedByEntity, usedInSession,
 } from '../lib/quota'
 import { metaOf, timeAgo } from '../lib/activity'
-import { Badge, CountUp, StatusBadge, toneClass } from '../components/ui'
+import { Badge, CountUp, PageHeader, StatusBadge, toneClass } from '../components/ui'
 import OmraModal from '../components/OmraModal'
+import ExportButton from '../components/ExportButton'
 import { cn, fr, todayISO } from '../lib/utils'
 
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
@@ -120,8 +121,7 @@ function SessionChart({ sessions, benef, sessionQuotas, barClass = 'bg-accent', 
           )
         })}
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-muted">
-        <span>{sessions.length} sessions · exercice {season}</span>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3 text-[11px] text-muted">
         <span className="flex items-center gap-1.5"><span className={cn('h-2 w-2 rounded-full', barClass)} />places attribuées</span>
       </div>
     </div>
@@ -153,8 +153,9 @@ function Breakdown({ items, barClass = 'bg-accent', suffix = '' }) {
 
 export default function Dashboard({
   me, benef, cures = [], quotas, cureQuotas, sessionQuotas, cureSessionQuotas, omra, activity, onNavigate,
-  season = SEASON, sessions = [],
+  season = SEASON, sessions = [], cureCentres = [], onExport,
 }) {
+  const stationsList = cureCentres.length ? cureCentres : allCureCentres()
   const [omraSel, setOmraSel] = useState(null)
   const sessionList = sessions?.length ? sessions : sessionsOfSeason(season)
   const summary = quotaSummary(benef, quotas, season)
@@ -184,7 +185,7 @@ export default function Dashboard({
   })
 
 
-  const stations = CURE_CENTRES.map((c) => {
+  const stations = stationsList.map((c) => {
     const used = seasonCures.filter((b) => b.centre === c.id && b.status !== 'Désisté').length
     return { label: c.name, used, quota: null, pct: seasonCures.length ? Math.round((used / seasonCures.length) * 100) : 0 }
   }).sort((a, b) => b.used - a.used)
@@ -201,25 +202,46 @@ export default function Dashboard({
   const recent = activity.slice(0, 6)
   const hello = new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir'
   const can = (p) => me.access.includes(p)
-  const canQuota = me.permissions.includes('centre.quota')
-  const canCureQuota = me.permissions.includes('cure.quota')
+  const exportRows = [
+    ['Exercice', season],
+    ['Quota centre familial', summary.total],
+    ['CF attribuées', summary.used],
+    ['CF disponibles', summary.free],
+    ['CF en attente', pending],
+    ['Quota cure thermale', cureSummary.total],
+    ['Cures attribuées', cureSummary.used],
+    ['Cures disponibles', cureSummary.free],
+    ['Cures en attente', curePending],
+    ['Dossiers Omra', omra.length],
+    ['Stations de cure', stationsList.length],
+  ]
 
   return (
     <div className="page">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-7">
-        <div>
-          <h1 className="title-xl">{hello}, {me.name}</h1>
-          <p className="mt-1 text-[12px] text-muted">Exercice {season} · {sessionList.length} session{sessionList.length > 1 ? 's' : ''} · centre familial et cure thermale</p>
-        </div>
-        <span className="chip text-muted"><CalendarDays size={12} className="text-accent" />Semaine du {new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'long' })}</span>
-      </div>
+      <PageHeader
+        title={`${hello}, ${me.name}`}
+        icon={Home}
+        actions={(
+          <ExportButton
+            filename="tableau-de-bord"
+            sheetName="Tableau de bord"
+            module="Tableau de bord"
+            columns={[
+              { label: 'Indicateur', width: 32 },
+              { label: 'Valeur', width: 16, align: 'center' },
+            ]}
+            rows={exportRows}
+            onExported={onExport}
+          />
+        )}
+      />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
-        <Kpi icon={Gauge} label="Quota CF" value={summary.total} hint={`Ex. ${season}`} tone="accent" onClick={can('centre') ? () => onNavigate('centre', canQuota ? { view: 'quotas' } : undefined) : undefined} />
+        <Kpi icon={Gauge} label="Quota CF" value={summary.total} hint={`Ex. ${season}`} tone="accent" onClick={can('centre') ? () => onNavigate('settings', { tab: 'quotas', quotaKind: 'centre' }) : undefined} />
         <Kpi icon={Home} label="CF attribuées" value={summary.used} hint={`${summary.pct}%`} tone="success" onClick={can('centre') ? () => onNavigate('centre') : undefined} />
-        <Kpi icon={Users} label="CF disponibles" value={summary.free} hint="Restantes" tone="accent2" onClick={can('centre') ? () => onNavigate('centre', canQuota ? { view: 'quotas' } : undefined) : undefined} />
+        <Kpi icon={Users} label="CF disponibles" value={summary.free} hint="Restantes" tone="accent2" onClick={can('centre') ? () => onNavigate('settings', { tab: 'quotas', quotaKind: 'centre' }) : undefined} />
         <Kpi icon={Clock} label="CF en attente" value={pending} hint="À traiter" tone="warning" onClick={can('centre') ? () => onNavigate('centre') : undefined} />
-        <Kpi icon={Waves} label="Quota cure" value={cureSummary.total} hint={`Ex. ${season}`} tone="info" onClick={can('cure') ? () => onNavigate('cure', canCureQuota ? { view: 'quotas' } : undefined) : undefined} />
+        <Kpi icon={Waves} label="Quota cure" value={cureSummary.total} hint={`Ex. ${season}`} tone="info" onClick={can('cure') ? () => onNavigate('settings', { tab: 'quotas', quotaKind: 'cure' }) : undefined} />
         <Kpi icon={Waves} label="Cures attribuées" value={cureSummary.used} hint={`${cureSummary.pct}%`} tone="success" onClick={can('cure') ? () => onNavigate('cure') : undefined} />
         <Kpi icon={Clock} label="Cures en attente" value={curePending} hint="À traiter" tone="warning" onClick={can('cure') ? () => onNavigate('cure') : undefined} />
         <Kpi icon={Plane} label="Dossiers Omra" value={omra.length} hint="Candidats" tone="info" onClick={can('omra') ? () => onNavigate('omra') : undefined} />
@@ -230,7 +252,7 @@ export default function Dashboard({
           title="Attribution par session · Centre familial"
           sub="Places attribuées et quotas de chaque session"
           className="lg:col-span-2"
-          action={canQuota ? <button className="btn-ghost btn-sm" onClick={() => onNavigate('centre', { view: 'quotas' })}>Gérer</button> : null}
+          action={can('centre') ? <button className="btn-ghost btn-sm" onClick={() => onNavigate('settings', { tab: 'quotas', quotaKind: 'centre' })}>Gérer</button> : null}
         >
           <SessionChart sessions={sessionList} benef={benef} sessionQuotas={sessionQuotas} onOpen={() => onNavigate('centre')} season={season} />
           {currentSession && (
@@ -247,7 +269,7 @@ export default function Dashboard({
 
         <Panel
           title="Cure thermale"
-          sub={`${cureSummary.used} place(s) sur ${cureSummary.total} · exercice ${season}`}
+          sub={`${cureSummary.used} place(s) sur ${cureSummary.total}`}
           action={can('cure') ? <button className="btn-ghost btn-sm" onClick={() => onNavigate('cure')}>Voir</button> : null}
         >
           {cureParts.some((p) => p.value > 0) ? (
@@ -280,7 +302,7 @@ export default function Dashboard({
         <Panel
           title="Attribution par session · Cure"
           sub="Quotas de cure consommés par session"
-          action={canCureQuota ? <button className="btn-ghost btn-sm" onClick={() => onNavigate('cure', { view: 'quotas' })}>Gérer</button> : null}
+          action={can('cure') ? <button className="btn-ghost btn-sm" onClick={() => onNavigate('settings', { tab: 'quotas', quotaKind: 'cure' })}>Gérer</button> : null}
         >
           <SessionChart sessions={sessionList} benef={cures} sessionQuotas={cureSessionQuotas} barClass="bg-info" onOpen={() => onNavigate('cure')} season={season} />
         </Panel>
@@ -448,7 +470,7 @@ export default function Dashboard({
               ['CF en attente', pending],
               ['Cures en attente', curePending],
               ['Structures CF', ENTITIES.length],
-              ['Stations de cure', CURE_CENTRES.length],
+              ['Stations de cure', stationsList.length],
             ].map(([label, value]) => (
               <div key={label} className="rounded-2xl bg-surface2/60 p-2.5">
                 <p className="text-[9.5px] font-black uppercase tracking-[0.1em] text-muted">{label}</p>

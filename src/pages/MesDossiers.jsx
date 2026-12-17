@@ -171,7 +171,7 @@ export default function MesDossiers({
                           </div>
                           <p className="mt-0.5 truncate text-[11.5px] text-muted">{c?.site}</p>
                           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
-                            <span>{s ? `${s.label} · ${fr(s.from)} – ${fr(s.to)}` : `Séjour : ${fr(b.from)} – ${fr(b.to)}`}</span>
+                            <span>{s ? `${s.label} · du ${fr(s.from)} au ${fr(s.to)}` : `Séjour : du ${fr(b.from)} au ${fr(b.to)}`}</span>
                             <span>Exercice {seasonOf(b) || '—'}</span>
                             <span>{sizeOf(b)} pers.</span>
                             <span>Structure {entName(b.entity)}</span>
@@ -221,7 +221,7 @@ export default function MesDossiers({
                           </div>
                           <p className="mt-0.5 truncate text-[11.5px] text-muted">{c?.site}</p>
                           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
-                            <span>{s ? `${s.label} · ${fr(s.from)} – ${fr(s.to)}` : `Cure : ${fr(b.from)} – ${fr(b.to)}`}</span>
+                            <span>{s ? `${s.label} · du ${fr(s.from)} au ${fr(s.to)}` : `Cure : du ${fr(b.from)} au ${fr(b.to)}`}</span>
                             <span>Exercice {seasonOf(b) || '—'}</span>
                             <span>{sizeOf(b)} pers.</span>
                             <span>Structure {entName(b.entity)}</span>

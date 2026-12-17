@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  CalendarDays, CalendarRange, Check, CheckCircle2, Clock, FolderOpen, Gauge, Pencil, Plus,
+  CalendarDays, CalendarRange, Check, CheckCircle2, Clock, FolderOpen, Pencil, Plane, Plus,
   Power, Tent, Trash2, Waves,
 } from 'lucide-react'
 import { ConfirmDialog, EmptyState, Modal, PageHeader, Toggle } from '../components/ui'
@@ -258,43 +258,136 @@ function sessionServiceQuota(sessionId, quotas) {
   return Object.values(q).reduce((sum, v) => sum + (Number(v) || 0), 0)
 }
 
-function ExerciseQuotaTable({ exercise, sessionQuotas = {}, cureSessionQuotas = {} }) {
-  const sessions = [...(exercise.sessions || [])].sort((a, b) => (
-    String(a.from).localeCompare(String(b.from)) || (a.no || 0) - (b.no || 0)
-  ))
-  if (!sessions.length) return null
+function ServiceSessions({
+  service = 'cf', title, icon: I, sessions = [], year,
+  countOf, quotaOf, canManage, onAdd, onEdit, onDelete,
+}) {
+  const cure = service === 'cure'
+  const tint = cure ? 'bg-info/15 text-info' : 'bg-accent/15 text-accent'
+  const textTint = cure ? 'text-info' : 'text-accent'
   return (
-    <div className="mt-3">
-      <p className="eyebrow mb-1.5 flex items-center gap-1.5"><Gauge size={12} className="text-accent" />Quotas par service</p>
-      <table className="w-full text-[10.5px]">
-        <thead>
-          <tr className="text-muted">
-            <th className="px-1.5 py-1 text-left font-bold">Session</th>
-            <th className="px-1.5 py-1 text-right font-bold">Centre familial</th>
-            <th className="px-1.5 py-1 text-right font-bold">Omra</th>
-            <th className="px-1.5 py-1 text-right font-bold">Cure thermale</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sessions.map((s) => (
-            <tr key={s.id} className="border-t border-line/60">
-              <td className="truncate px-1.5 py-1">{s.label}</td>
-              <td className="text-right px-1.5 py-1">{sessionServiceQuota(s.id, sessionQuotas)}</td>
-              <td className="text-right px-1.5 py-1">0</td>
-              <td className="text-right px-1.5 py-1">{sessionServiceQuota(s.id, cureSessionQuotas)}</td>
-            </tr>
+    <div className="card overflow-hidden">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-full', tint)}>
+            <I size={17} />
+          </span>
+          <h3 className="truncate text-[14px] font-extrabold">{title}</h3>
+        </div>
+        {canManage && (
+          <button type="button" className="btn-outline btn-sm shrink-0" onClick={onAdd}>
+            <Plus size={14} />Nouvelle session
+          </button>
+        )}
+      </header>
+
+      {sessions.length ? (
+        <ul className="divide-y divide-line">
+          {sessions.map((s, idx) => {
+            const count = countOf?.(year, s.id) ?? 0
+            const quota = quotaOf?.(s.id) ?? 0
+            return (
+              <li key={s.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5">
+                <span className={cn(
+                  'grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-surface2 text-[11px] font-black',
+                  textTint,
+                )}>
+                  {s.no || idx + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13.5px] font-bold">{s.label}</p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock size={12} className={textTint} />du {fr(s.from)} au {fr(s.to)}
+                    </span>
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <span className="chip text-muted">{count} dossier{count > 1 ? 's' : ''}</span>
+                  <span className="chip text-muted">Quota {quota}</span>
+                  {canManage && (
+                    <>
+                      <button
+                        type="button"
+                        className="icon-btn h-8 w-8 border border-line bg-surface hover:!border-accent/50 hover:!text-accent"
+                        onClick={() => onEdit?.(s)}
+                        aria-label={`Modifier ${s.label}`}
+                        title="Modifier la session"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn h-8 w-8 border border-line bg-surface hover:!border-danger/50 hover:!text-danger"
+                        onClick={() => onDelete?.(s)}
+                        aria-label={`Supprimer ${s.label}`}
+                        title="Supprimer la session"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <EmptyState
+          icon={I}
+          title="Aucune session"
+          text="Cet exercice ne contient encore aucune session."
+        />
+      )}
+    </div>
+  )
+}
+
+function OmraDepartures({ departures = [] }) {
+  return (
+    <div className="card overflow-hidden">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-info/15 text-info">
+            <Plane size={17} />
+          </span>
+          <h3 className="truncate text-[14px] font-extrabold">Départs · Omra</h3>
+        </div>
+      </header>
+
+      {departures.length ? (
+        <ul className="divide-y divide-line">
+          {departures.map((d) => (
+            <li key={d.depart} className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-surface2 text-info">
+                <Plane size={15} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13.5px] font-bold">Départ du {fr(d.depart)}</p>
+                {d.durees.length > 0 && (
+                  <p className="mt-0.5 text-[11px] text-muted">{d.durees.join(' · ')}</p>
+                )}
+              </div>
+              <span className="chip text-muted">{d.count} pèlerin{d.count > 1 ? 's' : ''}</span>
+            </li>
           ))}
-        </tbody>
-      </table>
+        </ul>
+      ) : (
+        <EmptyState
+          icon={Plane}
+          title="Aucun départ"
+          text="Aucun départ Omra n’est prévu sur la période de cet exercice."
+        />
+      )}
     </div>
   )
 }
 
 export default function ExercisesSessions({
-  exercises = [], activeYear, benef = [], cures = [], canManage = false,
+  exercises = [], activeYear, benef = [], cures = [], omra = [], canManage = false,
   sessionQuotas = {}, cureSessionQuotas = {},
   onCreateExercise, onUpdateExercise, onDeleteExercise, onActivateExercise,
-  onCreateSession, onUpdateSession, onDeleteSession,
+  onCreateSession, onUpdateSession, onDeleteSession, embedded = false,
 }) {
   const toast = useToast()
   const activeExercise = exercises.find((e) => e.year === activeYear) || exercises[0]
@@ -315,13 +408,13 @@ export default function ExercisesSessions({
 
   if (!selected) {
     return (
-      <div className="page">
-        <PageHeader title="Exercices & sessions" icon={CalendarRange} />
+      <div className={embedded ? 'min-w-0' : 'page'}>
+        {!embedded && <PageHeader title="Exercices" icon={CalendarRange} />}
         <div className="card">
           <EmptyState
             icon={CalendarRange}
             title="Aucun exercice"
-            text="Créez un exercice pour organiser les sessions et les quotas."
+            text="Créez un exercice pour organiser les sessions et les départs."
             action={canManage ? <button className="btn-primary" onClick={() => setExModal(null)}><Plus size={16} />Nouvel exercice</button> : undefined}
           />
         </div>
@@ -341,6 +434,18 @@ export default function ExercisesSessions({
   const selectedSessions = [...(selected.sessions || [])].sort((a, b) => (
     String(a.from).localeCompare(String(b.from)) || (a.no || 0) - (b.no || 0)
   ))
+  const exerciseStart = selectedSessions[0]?.from || `${selected.year}-01-01`
+  const exerciseEnd = selectedSessions[selectedSessions.length - 1]?.to || `${selected.year}-12-31`
+  const departureMap = {}
+  omra.forEach((o) => {
+    if (!o.depart || o.depart < exerciseStart || o.depart > exerciseEnd) return
+    if (!departureMap[o.depart]) departureMap[o.depart] = { depart: o.depart, count: 0, durees: new Set() }
+    departureMap[o.depart].count += 1
+    if (o.duree) departureMap[o.depart].durees.add(o.duree)
+  })
+  const departures = Object.values(departureMap)
+    .map((d) => ({ ...d, durees: [...d.durees] }))
+    .sort((a, b) => a.depart.localeCompare(b.depart))
 
   const activate = (ex) => {
     setSelectedId(ex.id)
@@ -364,16 +469,18 @@ export default function ExercisesSessions({
   }
 
   return (
-    <div className="page">
-      <PageHeader
-        title="Exercices & sessions"
-        icon={CalendarRange}
-        actions={canManage ? (
-          <button type="button" className="btn-primary" onClick={() => setExModal(null)}>
-            <Plus size={16} />Nouvel exercice
-          </button>
-        ) : undefined}
-      />
+    <div className={embedded ? 'min-w-0' : 'page'}>
+      {!embedded && (
+        <PageHeader
+          title="Exercices"
+          icon={CalendarRange}
+          actions={canManage ? (
+            <button type="button" className="btn-primary" onClick={() => setExModal(null)}>
+              <Plus size={16} />Nouvel exercice
+            </button>
+          ) : undefined}
+        />
+      )}
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <section className="card overflow-hidden">
@@ -382,7 +489,14 @@ export default function ExercisesSessions({
               <h2 className="text-[14px] font-extrabold">Exercices</h2>
               <p className="mt-0.5 text-[11.5px] text-muted">{exercises.length} exercice{exercises.length > 1 ? 's' : ''} enregistré{exercises.length > 1 ? 's' : ''}</p>
             </div>
-            <span className="chip text-muted"><CalendarRange size={12} className="text-accent" />{activeYear}</span>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {embedded && canManage && (
+                <button type="button" className="btn-primary btn-sm" onClick={() => setExModal(null)}>
+                  <Plus size={14} />Nouvel exercice
+                </button>
+              )}
+              <span className="chip text-muted"><CalendarRange size={12} className="text-accent" />{activeYear}</span>
+            </div>
           </header>
           <div className="space-y-2.5 p-3 sm:p-4">
             {exercises.map((ex) => {
@@ -452,7 +566,6 @@ export default function ExercisesSessions({
                     </div>
                   )}
 
-                  <ExerciseQuotaTable exercise={ex} sessionQuotas={sessionQuotas} cureSessionQuotas={cureSessionQuotas} />
                 </article>
               )
             })}
@@ -477,6 +590,7 @@ export default function ExercisesSessions({
                   <span>{selectedSessions.length} session{selectedSessions.length > 1 ? 's' : ''}</span>
                   <span className="inline-flex items-center gap-1"><Tent size={12} className="text-accent" />{selectedCf} dossier{selectedCf > 1 ? 's' : ''} CF</span>
                   <span className="inline-flex items-center gap-1"><Waves size={12} className="text-info" />{selectedCures} cure{selectedCures > 1 ? 's' : ''}</span>
+                  <span className="inline-flex items-center gap-1"><Plane size={12} className="text-info" />{departures.length} départ{departures.length > 1 ? 's' : ''} Omra</span>
                 </p>
               </div>
             </div>
@@ -495,83 +609,35 @@ export default function ExercisesSessions({
             </div>
           </div>
 
-          <div className="card overflow-hidden">
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
-              <div>
-                <h3 className="text-[14px] font-extrabold">Sessions de l’exercice</h3>
-                <p className="mt-0.5 text-[11.5px] text-muted">
-                  {isSelectedActive ? 'Les nouvelles demandes sont rattachées à cet exercice.' : 'Cet exercice n’est pas ouvert : ouvrez-le pour y rattacher de nouveaux dossiers.'}
-                </p>
-              </div>
-              {canManage && (
-                <button type="button" className="btn-outline btn-sm shrink-0" onClick={() => setSessionModal(null)}>
-                  <Plus size={14} />Nouvelle session
-                </button>
-              )}
-            </header>
+          <ServiceSessions
+            service="cf"
+            title="Sessions · Centre familial"
+            icon={Tent}
+            sessions={selectedSessions}
+            year={selected.year}
+            countOf={cfCount}
+            quotaOf={(id) => sessionServiceQuota(id, sessionQuotas)}
+            canManage={canManage}
+            onAdd={() => setSessionModal(null)}
+            onEdit={(s) => setSessionModal(s)}
+            onDelete={(s) => setSessionDelete(s)}
+          />
 
-            {selectedSessions.length ? (
-              <ul className="divide-y divide-line">
-                {selectedSessions.map((s, idx) => {
-                  const cf = cfCount(selected.year, s.id)
-                  const cu = cureCount(selected.year, s.id)
-                  return (
-                    <li key={s.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-surface2 text-[11px] font-black text-accent">
-                        {s.no || idx + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13.5px] font-bold">{s.label}</p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
-                          <span className="inline-flex items-center gap-1.5"><Clock size={12} className="text-accent" />{fr(s.from)} – {fr(s.to)}</span>
-                          <span>{cf + cu} dossier{cf + cu > 1 ? 's' : ''}</span>
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                        <span className="chip text-muted"><Tent size={12} className="text-accent" />{cf}</span>
-                        <span className="chip text-muted"><Waves size={12} className="text-info" />{cu}</span>
-                        {canManage && (
-                          <>
-                            <button
-                              type="button"
-                              className="icon-btn h-8 w-8 border border-line bg-surface hover:!border-accent/50 hover:!text-accent"
-                              onClick={() => setSessionModal(s)}
-                              aria-label={`Modifier ${s.label}`}
-                              title="Modifier la session"
-                            >
-                              <Pencil size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn h-8 w-8 border border-line bg-surface hover:!border-danger/50 hover:!text-danger"
-                              onClick={() => setSessionDelete(s)}
-                              aria-label={`Supprimer ${s.label}`}
-                              title="Supprimer la session"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : (
-              <EmptyState
-                icon={CalendarDays}
-                title="Aucune session"
-                text="Cet exercice ne contient encore aucune session."
-              />
-            )}
-          </div>
+          <ServiceSessions
+            service="cure"
+            title="Sessions · Cure thermale"
+            icon={Waves}
+            sessions={selectedSessions}
+            year={selected.year}
+            countOf={cureCount}
+            quotaOf={(id) => sessionServiceQuota(id, cureSessionQuotas)}
+            canManage={canManage}
+            onAdd={() => setSessionModal(null)}
+            onEdit={(s) => setSessionModal(s)}
+            onDelete={(s) => setSessionDelete(s)}
+          />
 
-          <div className="card flex flex-wrap items-center gap-3 p-4 text-[11.5px] text-muted sm:p-5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent/15 text-accent"><FolderOpen size={16} /></span>
-            <p className="min-w-0 flex-1 leading-relaxed">
-              Chaque exercice possède ses propres sessions et ses propres quotas. Les dossiers et les compteurs du tableau de bord suivent l’exercice ouvert.
-            </p>
-          </div>
+          <OmraDepartures departures={departures} />
         </section>
       </div>
 

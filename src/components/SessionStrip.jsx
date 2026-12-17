@@ -17,7 +17,7 @@ export default function SessionStrip({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
         <p className="eyebrow flex items-center gap-1.5">
           <CalendarDays size={12} className="text-accent" />
-          Sessions · Exercice {sessions[0]?.season || ''}
+          Sessions
         </p>
         {selected && clearable && (
           <button type="button" className="btn-ghost btn-sm" onClick={() => onChange?.('')}>
@@ -45,7 +45,7 @@ export default function SessionStrip({
                   {s.used}/{s.quota}
                 </span>
               </span>
-              <span className="mt-0.5 block truncate text-[10px] text-muted">{fr(s.from)} – {fr(s.to)}</span>
+              <span className="mt-0.5 block text-[10px] leading-snug text-muted">du {fr(s.from)} au {fr(s.to)}</span>
               <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface2">
                 <span
                   className={cn('block h-full rounded-full transition-[width] duration-500', s.pct >= 90 ? 'bg-danger' : s.pct >= 70 ? 'bg-warning' : 'bg-accent')}

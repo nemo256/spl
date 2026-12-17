@@ -117,12 +117,20 @@ export const allCentres = () => runtimeCentres
 export const centre = (id) => runtimeCentres.find((c) => c.id === id)
 
 // Stations de cure thermale.
-export const CURE_CENTRES = [
+export const initialCureCentres = [
   { id: 'hammamet', name: 'Hammamet', par: 'Nabeul', site: 'Hammamet / Tunisie', the: 'la cure' },
   { id: 'tabarka', name: 'Tabarka', par: 'Jendouba', site: 'Tabarka / Tunisie', the: 'la cure' },
   { id: 'guelma', name: 'Guelma', par: 'Guelma', site: 'Guelma / Algérie', the: 'la cure' },
 ]
-export const cureCentre = (id) => CURE_CENTRES.find((c) => c.id === id)
+export const CURE_CENTRES = initialCureCentres
+
+let runtimeCureCentres = initialCureCentres
+
+export const setRuntimeCureCentres = (list) => {
+  runtimeCureCentres = Array.isArray(list) ? list : initialCureCentres
+}
+export const allCureCentres = () => runtimeCureCentres
+export const cureCentre = (id) => runtimeCureCentres.find((c) => c.id === id)
 
 export const RELATIONS = ['Époux', 'Épouse', 'Fils', 'Fille', 'Père', 'Mère', 'Autre']
 
@@ -137,9 +145,9 @@ const stay = (id, sessionId, name, mat, unite, entity, centreId, status, members
 
 export const initialBenef = [
   stay(1, 's1', 'SID IDRIS TEWFIK', '88214', 'Division Production', 'r1', 'sab111', 'Confirmé', [
-    member('Épouse', 'SID IMANE', '1988-04-12'),
-    member('Fils', 'SID YANIS', '2014-05-21'),
-    member('Fille', 'SID LINA', '2017-09-03'),
+    member('Épouse', 'SID IDRIS IMANE', '1988-04-12'),
+    member('Fils', 'SID IDRIS YANIS', '2014-05-21'),
+    member('Fille', 'SID IDRIS LINA', '2017-09-03'),
   ]),
   stay(2, 's1', 'KHIAR NABIL', '91577', 'Direction Finances', 'siege', 'sab42', 'Confirmé', [
     member('Épouse', 'KHIAR SAMIA', '1990-01-18'),
@@ -261,7 +269,7 @@ export const MODULES = [
   { id: 'cure', label: 'Cure thermale' },
   { id: 'omra', label: 'Omra' },
   { id: 'sport', label: 'Championnats' },
-  { id: 'exercises', label: 'Exercices & sessions' },
+  { id: 'exercises', label: 'Exercices' },
   { id: 'users', label: 'Utilisateurs' },
 ]
 
@@ -281,7 +289,7 @@ export const PERMISSIONS = [
   { id: 'omra.manage', module: 'Omra', label: 'Mettre à jour les statuts' },
   { id: 'sport.view', module: 'Championnats', label: 'Consulter les championnats' },
   { id: 'sport.manage', module: 'Championnats', label: 'Gérer les championnats' },
-  { id: 'exercises.manage', module: 'Exercices & sessions', label: 'Gérer les exercices et les sessions' },
+  { id: 'exercises.manage', module: 'Exercices', label: 'Gérer les exercices et les sessions' },
   { id: 'users.manage', module: 'Utilisateurs', label: 'Gérer les comptes et les droits' },
 ]
 

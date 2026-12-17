@@ -1,5 +1,5 @@
 import {
-  CalendarRange, FolderOpen, History, LayoutDashboard, LifeBuoy, Plane, Settings, ShieldCheck, Tent, Trophy, Waves,
+  CircleHelp, FolderOpen, History, LayoutDashboard, Plane, Settings, ShieldCheck, Tent, Trophy, Waves,
 } from 'lucide-react'
 
 export const PAGE_META = {
@@ -10,13 +10,18 @@ export const PAGE_META = {
   omra: { id: 'omra', label: 'Omra', icon: Plane, access: 'omra' },
   sport: { id: 'sport', label: 'Championnats', icon: Trophy, access: 'sport' },
   journal: { id: 'journal', label: 'Journal d’activité', icon: History },
-  aide: { id: 'aide', label: 'Aide & raccourcis', icon: LifeBuoy },
-  exercises: { id: 'exercises', label: 'Exercices & sessions', icon: CalendarRange, access: 'exercises' },
+  aide: { id: 'aide', label: 'Aide', icon: CircleHelp },
   users: { id: 'users', label: 'Utilisateurs', icon: ShieldCheck, access: 'users' },
   settings: { id: 'settings', label: 'Paramètres', icon: Settings },
 }
 
 export const PUBLIC_PAGES = ['dashboard', 'mydossiers', 'journal', 'aide', 'settings']
+
+// Ctrl+1 … Ctrl+9 navigation order (Aide excluded).
+export const NAV_KEY_ORDER = [
+  'dashboard', 'mydossiers', 'centre', 'cure', 'omra',
+  'sport', 'journal', 'users', 'settings',
+]
 
 export const canPageAccess = (id, access = []) => (
   PUBLIC_PAGES.includes(id) ||
@@ -27,7 +32,7 @@ export const NAV_GROUPS = [
   { id: 'main', items: ['dashboard', 'mydossiers'] },
   { id: 'modules', items: ['centre', 'cure', 'omra', 'sport'] },
   { id: 'journal', items: ['journal'] },
-  { id: 'footer', items: ['aide', 'exercises', 'users', 'settings'] },
+  { id: 'footer', items: ['aide', 'users', 'settings'] },
 ]
 
 export const navItems = (access = []) =>

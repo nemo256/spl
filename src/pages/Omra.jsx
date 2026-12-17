@@ -1,13 +1,28 @@
 import { useState } from 'react'
 import { Plane, Plus, SearchX } from 'lucide-react'
-import { Avatar, Badge, PageHeader } from '../components/ui'
+import { Avatar, Badge, PageHeader, SortTh } from '../components/ui'
 import ExportButton from '../components/ExportButton'
 import OmraModal from '../components/OmraModal'
 import { entName } from '../data'
 import { fr } from '../lib/utils'
 export default function Omra({ rows, q, onCreate, onEdit, onExport }) {
   const [sel, setSel] = useState(null)
-  const list = rows.filter((r) => `${r.name} ${r.mat} ${entName(r.entity)}`.toLowerCase().includes(q.toLowerCase()))
+  const [sort, setSort] = useState({ key: 'name', dir: 'asc' })
+  const filtered = rows.filter((r) => `${r.name} ${r.mat} ${entName(r.entity)}`.toLowerCase().includes(q.toLowerCase()))
+  const sortVal = (r, k) => {
+    switch (k) {
+      case 'name': return r.name || ''
+      case 'entity': return entName(r.entity) || ''
+      case 'depart': return r.depart || ''
+      case 'duree': return r.duree || ''
+      case 'status': return r.status || ''
+      default: return ''
+    }
+  }
+  const list = [...filtered].sort((a, b) => {
+    const dir = sort.dir === 'asc' ? 1 : -1
+    return String(sortVal(a, sort.key)).localeCompare(String(sortVal(b, sort.key)), 'fr', { numeric: true }) * dir
+  })
 
   return (
     <div className="page">
@@ -40,11 +55,11 @@ export default function Omra({ rows, q, onCreate, onEdit, onExport }) {
         <table className="w-full table-fixed text-sm">
           <thead className="border-b border-line bg-surface2/60">
             <tr>
-              <th className="w-[62%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-4 sm:px-4 sm:first:pl-5 sm:w-[36%] lg:w-[32%]">Candidat</th>
-              <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell sm:w-[20%] lg:w-[18%]">Structure</th>
-              <th className="w-[38%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:px-4 sm:w-[22%] lg:w-[18%]">Départ</th>
-              <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted lg:table-cell lg:w-[12%]">Durée</th>
-              <th className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell sm:w-[22%] lg:w-[20%]">Statut</th>
+              <SortTh label="Candidat" k="name" sort={sort} setSort={setSort} className="w-[62%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted first:pl-4 sm:px-4 sm:first:pl-5 sm:w-[36%] lg:w-[32%]" />
+              <SortTh label="Structure" k="entity" sort={sort} setSort={setSort} className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell sm:w-[20%] lg:w-[18%]" />
+              <SortTh label="Départ" k="depart" sort={sort} setSort={setSort} className="w-[38%] px-3 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:px-4 sm:w-[22%] lg:w-[18%]" />
+              <SortTh label="Durée" k="duree" sort={sort} setSort={setSort} className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted lg:table-cell lg:w-[12%]" />
+              <SortTh label="Statut" k="status" sort={sort} setSort={setSort} className="hidden px-4 py-3 text-left text-[11px] font-black uppercase tracking-[0.1em] text-muted sm:table-cell sm:w-[22%] lg:w-[20%]" />
             </tr>
           </thead>
           <tbody>
